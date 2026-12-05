@@ -5,6 +5,25 @@ Every figure in the report can be reproduced from this repository.
 
 Authors: Théotime Pinchart, Matteo Zappa
 
+## Every session
+
+**Before you start:** get your partner's latest work.
+```
+git pull
+```
+**When a step works, and before you stop:** save your work and share it.
+```
+git status                     # what changed? only files you meant to change?
+git add <files>                # or: git add -A, once git status looks right
+git commit -m "p1a: elastic k2 and h2 against the analytical solution"
+git push
+```
+If `git push` is refused because your partner pushed first: run `git pull`, then `git push` again.
+
+In PyCharm: **Ctrl+T** pulls (Update Project), **Ctrl+K** commits (tick the files, write the message, then **Commit and Push**), **Ctrl+Shift+K** pushes.
+
+In VS Code: open Source Control (**Ctrl+Shift+G**). Pull with **Ctrl+Shift+P** → `Git: Pull`; stage files with the **+** next to them, type the message and commit with **Ctrl+Enter**; then push with **Ctrl+Shift+P** → `Git: Push` (or the **Sync Changes** button, which pulls and pushes).
+
 ## Setup
 
 1. Python 3.11 or later, and git on your PATH.
@@ -44,6 +63,6 @@ Run each script from the repository folder, in this order:
 
 ## Working together
 
-- Pull before you start working, commit small steps with a clear message, push when a step works.
+- Commit small steps with a clear message (see *Every session* above).
 - Each script has one owner. Ask before editing your partner's script.
 - Announce changes to `ganymede.py`, since both of us use it.
