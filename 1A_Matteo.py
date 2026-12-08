@@ -9,7 +9,7 @@ from delftide.tidal.matrix_propagator_incompressible_machinery import (
 from delftide.utility import TidalPlotter
 from delftide.interior.materials import ElasticRheology
 
-from ganymede import G, M, R, rho_mean, n, mu_ice, mu_mantle  
+from ganymede import G, M, R, rho_mean, n, mu_ice, mu_mantle, MoI  
 
 
 """
@@ -200,4 +200,25 @@ ax2.set_ylim(1e-5, 2)
 ax2.grid(True, which="both", ls="--", alpha=0.4)
 
 plt.tight_layout()
-plt.show()   
+   
+
+# 1a ii computing Love Number from Radau-Darwin approximation
+
+X = (25 / 4) * (1 - 1.5 * MoI) ** 2
+Kf = (4 - X) / (1 + X)
+
+
+print(f"Radau-Darwin approximation: k2 = {Kf:.3f} (1.5 for an homogenous body)")
+
+k2_mod = np.abs(k2_num)
+h2_mod = np.abs(h2_num)
+
+print("=== Love Number Modulus Range across (mu, eta) Sweep ===")
+print(f"|k2| range: [{np.min(k2_mod):.4e} - {np.max(k2_mod):.4e}]")
+print(f"|h2| range: [{np.min(h2_mod):.4e} - {np.max(h2_mod):.4e}]")
+print(f"Kamat et al. 2016:")
+print(f"Subsurface ocean: |k2|=0.36-0.57  |h2|=1.1-1.7")
+print(f"No subsurface ocean: |k2|=0.03-0.57  |h2|=0.05-1.7")
+
+
+plt.show()
