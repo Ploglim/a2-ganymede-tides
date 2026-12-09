@@ -22,8 +22,8 @@ from delftide.interior.materials.radioactive_species import RadioIsotope
 
 
 GYR = u.Gyr.to(u.s)
-os.makedirs("plots", exist_ok=True)
-from ganymede import G, M, R, rho_mean, n, mu_ice, mu_mantle, MoI, T_surf 
+os.makedirs("figures", exist_ok=True)
+from ganymede import G, M, R, rho_mean, n, mu_ice, mu_mantle, MoI, T_surf, a, e, R_jup, M_jup 
 
 # --- 2a(i) verification material: constant properties of the mixture at T_REF ---
 
@@ -31,6 +31,7 @@ rock = copy.deepcopy(CI_chondrite_Bagheri)
 # heat sources: U, Th and K at CI abundances
 rock["radioactive_species"] = RadioactiveSpecies.from_default_species("CI")
 rho_rock = rock["density"].function()
+
 # Ice Ih: k = 566.8/T, density 920 kg/m3, melts at 273 K
 ice = copy.deepcopy(ice_Ih)
 rho_ice = ice["density"].function()
@@ -48,6 +49,10 @@ print(f"rock: {V_ROCK:.3f} by volume, {W_ROCK:.3f} by mass")
 
 
 mixture = make_mixture_material(rock, ice, water, W_ROCK)
+mixture["viscosity"] = ArrheniusViscosity(eta0=1e14, l_a=25, T0=273.0, eta_max=1e30)
+mixture["elastic_shear_modulus"] = MaterialProperty.from_constant_value(3.3e9)   # = mu_ice
+mixture["complex_shear_modulus"] = MaxwellRheology()
+
 
 T_REF = 200.0  # [K] reference temperature, between T_surf and melting
 
@@ -72,20 +77,48 @@ constant_material = Material({
 })
 
 
+# initial temperature: end-of-accretion profile of Bennacer et al. (2025), Fig. 3
+profile = np.loadtxt("data/ganymede_T_initial_Bennacer2025_fig3.csv", delimiter=",")
+r_profile = profile[:, 0] * 1e3      # [km] -> [m]
+T_profile = profile[:, 1]            # [K]
+
+def T_initial(r):
+    """Initial temperature [K] at radius r [m]; constant beyond the digitised range."""
+    return np.interp(r, r_profile, T_profile)
+
 # Numerical Model
 
-def build_system(material, n_grid):
-    """One conductive layer from the centre to R: fixed T_surf on top, zero flux at the centre."""
+def build_system(material, n_grid,T_init=None,tidal_coupling=False):
+    """One conductive layer from the centre to R: fixed T_surf on top, zero flux at the centre. If T_init is None we use the initial Temperature from the Bennacer et al. (2025) profile"""
     layer = ConductiveLayer(n_grid=n_grid, order=7, material=material,
                             top_boundary=FixedTemperatureBoundary(T_surf),
                             bottom_boundary=FluxBoundary())
     layer.thermal_model.set_initial_upper_boundary_radius(R)
-    layer.thermal_model.set_uniform_initial_temperature(T_surf)
-    moon = PlanetaryObject(name="Ganymede",
-                           interior_model=LayeredInteriorModel(layers=[layer]),
-                           orbital_model=OrbitalModel(check_eccentricity=False),
-                           tidal_model=TidalModel())
-    return PlanetarySystem(bodies=[moon])
+    if T_init is None:
+        layer.thermal_model.set_initial_temperature_profile(T_initial, r_bottom=0.0)
+    else:
+        layer.thermal_model.set_uniform_initial_temperature(T_init)
+    if tidal_coupling==True:
+        Jupiter = PlanetaryObject( 
+                  name="planet", radius=R_jup, mass=M_jup,
+                  interior_model=InteriorModel(),
+                   orbital_model=OrbitalModel(),
+                tidal_model=TidalModel(),
+                    )
+        moon = PlanetaryObject(name="Ganymede",
+                               interior_model=LayeredInteriorModel(layers=[layer]),
+                               orbital_model=FrozenOrbit(a=a, e=e),
+                               tidal_model=MatrixPropagatorIncompressible(  # new
+                              max_log_viscosity_change=0.5, true_mu_for_dissipation=True),
+                              )
+        return PlanetarySystem(bodies=[Jupiter,moon])
+    else:
+         moon = PlanetaryObject(name="Ganymede",
+                               interior_model=LayeredInteriorModel(layers=[layer]),
+                               orbital_model=OrbitalModel(check_eccentricity=False),
+                               tidal_model=TidalModel()
+                               )
+         return PlanetarySystem(bodies=[moon])
 
 N_TAU = 5  # run length in conduction times R^2/kappa
 
@@ -94,7 +127,7 @@ n_grid=[40,20]
 results = {}  
 
 for i,grid in enumerate(n_grid):
-    system = build_system(constant_material, grid)
+    system = build_system(constant_material, grid, T_init=T_REF)
     integ = IntegrationHandler(system, t_span=[0, N_TAU*tau],
                                method="Radau", rtol=1e-6, atol=1e-9)
     print("error:", integ.error)
@@ -135,7 +168,7 @@ for grid, integ in results.items():
         for j, t in enumerate(t_plot):
             ax1.plot(T_num[j],r_num[j] / 1e3,  color=plt.cm.viridis(j / (len(t_plot) - 1)),
                      label=f"t = {t / tau:g} R²/κ")
-    ax2.semilogy(error,r_num[-1] / 1e3,  label=f"n_grid = {grid}")
+    ax2.semilogx(error,r_num[-1] / 1e3,  label=f"n_grid = {grid}")
 
 ax1.plot(T_an, r_num[-1] / 1e3, "k--", label="analytical steady state")
 ax1.set(ylabel="radius (km)", xlabel="temperature (K)",
@@ -145,4 +178,93 @@ ax2.set(ylabel="radius (km)", xlabel="|T_num − T_an| (K)", title=f"Error at t 
 ax2.legend()
 plt.tight_layout()
 plt.savefig("figures/p2a_verification.png", dpi=200)
+
+t_map = np.linspace(0, N_TAU * tau, 181)               # many times for a smooth map
+evolution = SystemDiagnosticsExtractor(system_state=results[40].ode_results, t_arr=t_map,
+                                       bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+fig_map1, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
+plt.savefig("figures/p2a_verification_map1.png", dpi=200)
+
+
+
+
+# ------Part 2a(ii)------ 
+
+
+# wit T_ini=T_Ref without tidal coupling
+system = build_system(mixture, n_grid=20,T_init=T_REF)
+integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
+                               method="Radau", rtol=1e-6, atol=1e-9)
+print("error:", integ.error)
+print("reached", integ.ode_results[-1].t[-1] / GYR, "Gyr")
+t_map = np.linspace(0, 4.5*GYR, 181)              
+evolution = SystemDiagnosticsExtractor(system_state=integ.ode_results, t_arr=t_map,
+                                       bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+fig_map2, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
+plt.savefig("figures/p2a_evolution_map1.png", dpi=200)
+
+
+# with T_ini from Bennacer et al. (2025) profile and withouttidal coupling
+
+system = build_system(mixture, n_grid=20)
+
+integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
+                               method="Radau", rtol=1e-6, atol=1e-9)
+print("error:", integ.error)
+print("reached", integ.ode_results[-1].t[-1] / GYR, "Gyr")
+t_map = np.linspace(0, 4.5*GYR, 181)              
+evolution = SystemDiagnosticsExtractor(system_state=integ.ode_results, t_arr=t_map,
+                                       bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+fig_map3, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
+plt.savefig("figures/p2a_evolution_map2.png", dpi=200)
+
+
+# with T_ini from Bennacer et al. (2025) profile and with tidal heating coupling to Jupiter
+
+system = build_system(mixture, n_grid=20,tidal_coupling=True)
+
+integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
+                               method="Radau", rtol=1e-4, atol=1e-9, max_step=0.05 * GYR)
+print("error:", integ.error)
+print("reached", integ.ode_results[-1].t[-1] / GYR, "Gyr")
+t_map = np.linspace(0, 4.5*GYR, 181)              
+evolution = SystemDiagnosticsExtractor(system_state=integ.ode_results, t_arr=t_map,
+                                       bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+fig_map4, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
+plt.savefig("figures/p2a_evolution_map_tides.png", dpi=200)
+
+fig_heating, ax3 = plt.subplots(figsize=(7, 4))
+ax3.semilogy(t_map / GYR, evolution.interior.total_radiogenic_heating, "k", label="radiogenic")
+ax3.semilogy(t_map / GYR, evolution.tidal.total_heating, "C1", label=f"tidal, e = {e}")
+ax3.set(xlabel="time (Gyr)", ylabel="heating (W)")
+ax3.legend()
+PlanetaryPlotter.plot_k2(evolution, time_scale="linear")
+
+
+# Varying K too vary R^2/kappa and thus the conduction time tau, to see how the evolution changes with different conduction times.
+
+
+fig_Kvarying, (ax4, ax5)=plt.subplots(1,2,figsize=(7, 4))    
+for k_rock in [0.5,1.2,2, 2.4, 2.0,5.0]:                       # [W/m/K]; 2.4 = Bagheri et al. (2022)
+    rock_k = copy.deepcopy(rock)
+    rock_k["thermal_conductivity"] = MaterialProperty.from_constant_value(k_rock)
+    mix = make_mixture_material(rock_k, ice, water, W_ROCK)
+    integ = IntegrationHandler(build_system(mix, 20,T_init=T_REF), t_span=[0, 4.5 * GYR],
+                               method="Radau", rtol=1e-6, atol=1e-9)
+    evolution = SystemDiagnosticsExtractor(system_state=integ.ode_results, t_arr=t_map,
+                                       bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+    T=evolution.interior.temperature
+    r = evolution.interior.radius
+    ax4.plot(t_map / GYR, T[:, 0], label=f"k = {k_rock}")
+    ax5.plot(T[-1], r[-1]/1e3, label=f"k = {k_rock}")
+t_out = np.linspace(0, 4.5 * GYR, 181)          # times at which you want T [s]
+
+ax4.axhline(273.15, color="0.5", ls=":", label="ice melting")
+ax4.set(xlabel="time (Gyr)", ylabel="T_centre (K)", title="Varying k_rock to vary tau")
+ax5.axvline(273.15, color="0.5", ls=":")
+ax5.set(xlabel="temperature (K)", ylabel="radius (km)", title="t = 4.5 Gyr")
+ax4.legend()
+plt.tight_layout()
+plt.savefig("figures/p2a_kappa_sensitivity.png", dpi=200)   
+
 plt.show()
