@@ -16,6 +16,12 @@ import numpy as np
 # ---------------------------------------------------------------------------
 G = 6.67430e-11  # [m^3 kg^-1 s^-2] CODATA 2018 (Tiesinga et al. 2021). Matteo: same (+- 0.00015e-11)
 
+
+
+# Jupiter: JPL SSD planetary physical parameters
+M_jup = 1898.125e24   # [kg] +- 0.088e24, Jacobson (2013), JUP310 ephemeris
+R_jup = 69911e3       # [m] mean radius +- 6 km, Archinal et al. (2018) IAU WGCCRE 2015
+
 # ---------------------------------------------------------------------------
 # Bulk observations
 # ---------------------------------------------------------------------------
@@ -56,8 +62,8 @@ e = 0.0013  # [-] Jara-Orue & Vermeersen (2016) Table 3, citing Baland & Van Hoo
 obliquity_range_deg = (0.0, 0.032, 0.155)  # [deg] values used by Jara-Orue & Vermeersen (2016) Table 3
 #                                            (Bills 2005; Baland et al. 2012)
 obliquity_deg = None  # [deg] TODO: choose from obliquity_range_deg (or leave out obliquity tides)
-a = None  # [m] semi-major axis, needed for Part 2 (FrozenOrbit / PrescribedOrbit). TODO: take
-#           from JPL SSD satellite mean elements and add the source
+# Ganymede orbit: JPL SSD mean elements, JUP365 ephemeris (Jacobson 2021), Laplace plane, epoch J2000
+a = 1070400e3         # [m] semi-major axis
 
 # ---------------------------------------------------------------------------
 # Layered interior: Theotime's A1 M1 mean model (starting point for Part 1b)
