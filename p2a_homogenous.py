@@ -7,8 +7,6 @@ import warnings
 import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.integrate import quad
-from scipy.optimize import brentq
 
 from delftide.core import (IntegrationHandler, InteriorModel, OrbitalModel, PlanetaryObject,
                            PlanetarySystem, TidalModel)
@@ -127,7 +125,8 @@ n_grid=[40,20]
 results = {}  
 
 for i,grid in enumerate(n_grid):
-    system = build_system(constant_material, grid, T_init=T_REF)
+    system = build_system(constant_material, grid, T_init=T_REF
+                          )
     integ = IntegrationHandler(system, t_span=[0, N_TAU*tau],
                                method="Radau", rtol=1e-6, atol=1e-9)
     print("error:", integ.error)
@@ -192,7 +191,7 @@ plt.savefig("figures/p2a_verification_map1.png", dpi=200)
 
 
 # wit T_ini=T_Ref without tidal coupling
-system = build_system(mixture, n_grid=20,T_init=T_REF)
+system = build_system(mixture, n_grid=40,T_init=T_REF)
 integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
                                method="Radau", rtol=1e-6, atol=1e-9)
 print("error:", integ.error)
@@ -206,7 +205,7 @@ plt.savefig("figures/p2a_evolution_map1.png", dpi=200)
 
 # with T_ini from Bennacer et al. (2025) profile and withouttidal coupling
 
-system = build_system(mixture, n_grid=20)
+system = build_system(mixture, n_grid=40)
 
 integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
                                method="Radau", rtol=1e-6, atol=1e-9)
@@ -221,7 +220,8 @@ plt.savefig("figures/p2a_evolution_map2.png", dpi=200)
 
 # with T_ini from Bennacer et al. (2025) profile and with tidal heating coupling to Jupiter
 
-system = build_system(mixture, n_grid=20,tidal_coupling=True)
+system = build_system(mixture, n_grid=40,#T_init=T_REF ,
+                      tidal_coupling=True)
 
 integ = IntegrationHandler(system, t_span=[0, 4.5*GYR],
                                method="Radau", rtol=1e-4, atol=1e-9, max_step=0.05 * GYR)
@@ -230,22 +230,51 @@ print("reached", integ.ode_results[-1].t[-1] / GYR, "Gyr")
 t_map = np.linspace(0, 4.5*GYR, 181)              
 evolution = SystemDiagnosticsExtractor(system_state=integ.ode_results, t_arr=t_map,
                                        bodies=["Ganymede"]).extract(n_r_vals=400).bodies["Ganymede"]
+P_tid = evolution.tidal.total_heating[-1]
+print(f"tidal heating {P_tid:.2e} W, "
+      f"{P_tid / evolution.interior.total_radiogenic_heating[-1]:.1%} of the radiogenic heat")
 fig_map4, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
 plt.savefig("figures/p2a_evolution_map_tides.png", dpi=200)
 
-fig_heating, ax3 = plt.subplots(figsize=(7, 4))
-ax3.semilogy(t_map / GYR, evolution.interior.total_radiogenic_heating, "k", label="radiogenic")
-ax3.semilogy(t_map / GYR, evolution.tidal.total_heating, "C1", label=f"tidal, e = {e}")
-ax3.set(xlabel="time (Gyr)", ylabel="heating (W)")
-ax3.legend()
-PlanetaryPlotter.plot_k2(evolution, time_scale="linear")
+#fig_heating, ax3 = plt.subplots(figsize=(7, 4))
+#ax3.semilogy(t_map / GYR, evolution.interior.total_radiogenic_heating, "k", label="radiogenic")
+#ax3.semilogy(t_map / GYR, evolution.tidal.total_heating, "C1", label=f"tidal, e = {e}")
+#ax3.semilogy(t_map / GYR, evolution.volumetric.total_heating, "C1", label=f"tidal, e = {e}")
+#ax3.set(xlabel="time (Gyr)", ylabel="heating (W)")
+#ax3.legend()
 
+t = t_map / GYR
+T, eta, r = evolution.interior.temperature, evolution.interior.viscosity, evolution.interior.radius
+radii = [0, 0.5, 0.9]                                    # fractions of R
+idx = [np.abs(r[0] / R - x).argmin() for x in radii]       # closest grid column to each
+
+fig_fb, axes = plt.subplots(4, 1, figsize=(8, 10), sharex=True)
+for i, x in zip(idx, radii):
+    axes[0].plot(t, T[:, i], label=f"r = {x:g} R")
+    axes[1].semilogy(t, eta[:, i], label=f"r = {x:g} R")
+axes[0].axhline(273.15, color="0.5", ls=":", label="ice melting")
+axes[0].set(ylabel="T (K)")
+axes[1].axhline(mu_ice / n, color="0.5", ls=":", label="η = μ/ω")      # Maxwell time = tidal period
+axes[1].set(ylabel="viscosity (Pa s)")
+axes[2].semilogy(t, evolution.tidal.total_heating, "C1", label="tidal")
+axes[2].semilogy(t, evolution.interior.total_radiogenic_heating, "k", label="radiogenic")
+axes[2].semilogy(t, evolution.tidal.total_heating + evolution.interior.total_radiogenic_heating, "C2--", label="total")
+axes[2].set(ylabel="heating (W)")
+axes[3].semilogy(t, -evolution.tidal.k2_imag, "C3", label="−Im(k2)")
+ax_re = axes[3].twinx()                                    # second y-axis for Re(k2)
+ax_re.plot(t, evolution.tidal.k2_real, "C0--", label="Re(k2)")
+ax_re.set_ylabel("Re(k2)", color="C0")
+axes[3].set(ylabel="−Im(k2)", xlabel="time (Gyr)")
+for ax in axes[:3]:
+    ax.legend(fontsize=8)
+plt.tight_layout()
+plt.savefig("figures/p2a_tidal_feedback.png", dpi=200)
 
 # Varying K too vary R^2/kappa and thus the conduction time tau, to see how the evolution changes with different conduction times.
 
 
-fig_Kvarying, (ax4, ax5)=plt.subplots(1,2,figsize=(7, 4))    
-for k_rock in [0.5,1.2,2, 2.4, 2.0,5.0]:                       # [W/m/K]; 2.4 = Bagheri et al. (2022)
+fig_K_varying, (ax4, ax5)=plt.subplots(1,2,figsize=(7, 4))    
+for k_rock in [0.5,1.2,2, 2.4,5.0]:                       # [W/m/K]; 2.4 = Bagheri et al. (2022)
     rock_k = copy.deepcopy(rock)
     rock_k["thermal_conductivity"] = MaterialProperty.from_constant_value(k_rock)
     mix = make_mixture_material(rock_k, ice, water, W_ROCK)
@@ -257,7 +286,13 @@ for k_rock in [0.5,1.2,2, 2.4, 2.0,5.0]:                       # [W/m/K]; 2.4 = 
     r = evolution.interior.radius
     ax4.plot(t_map / GYR, T[:, 0], label=f"k = {k_rock}")
     ax5.plot(T[-1], r[-1]/1e3, label=f"k = {k_rock}")
-t_out = np.linspace(0, 4.5 * GYR, 181)          # times at which you want T [s]
+    k = mix["thermal_conductivity"].function(T_REF)    # [W/m/K]
+    Cp = mix["specific_heat"].function(T_REF)  
+    kappa =k / (rho_mean *Cp)
+    print(f"k_rock = {k_rock}: R^2/k={R**2/kappa/GYR:.0f} Gyr, "
+          f"T_centre(4.5 Gyr) = {T[-1, 0]:.0f} K, "
+          f"T_max = {T.max():.0f} K at t = {t_map[T.max(axis=1).argmax()] / GYR:.2f} Gyr")
+         
 
 ax4.axhline(273.15, color="0.5", ls=":", label="ice melting")
 ax4.set(xlabel="time (Gyr)", ylabel="T_centre (K)", title="Varying k_rock to vary tau")
