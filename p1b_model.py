@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.optimize import fsolve
+import matplotlib.pyplot as plt
 
 from delftide.interior.materials import ElasticRheology, LiquidRheology
 from delftide.tidal.matrix_propagator_incompressible_machinery import (
@@ -116,3 +117,44 @@ if __name__ == "__main__":
     print(f"reference model: Re(k2) = {k2.real:.4f}, Re(h2) = {h2.real:.4f}, -Im(k2) = {-k2.imag:.2e}, "
           f"Delta = 1 + k2 - h2 = {1 + k2.real - h2.real:.4f}")
     print("expected with an ocean: k2 ~ 0.3-0.6, h2 ~ 1.1-1.6 (Van Hoolst et al. 2024)")
+
+
+    # Plotting: comparison with Jara-Orue & Vermeersen (2016), Figs 1 and 2
+    # For the comparison to be fair, we use their settings where ours differ: HP ice 1e17 Pa s, ocean 1100 kg/m^3.
+    # We keep what is tied to observations: R and (R_core, R_rock) fitted to M and C/MR^2 = 0.3161
+
+    jo = np.genfromtxt("data/jaraorue2016_fig1_fig2.csv", delimiter=",", names=True)
+    shells = np.arange(40e3, 150e3 + 1, 5e3)  # [m] same range as their figures
+    colors = {1: "tab:blue", 3.5: "tab:red", 10: "black"}  # their colours per ice rigidity [GPa]
+    styles = {1e14: "-.", 1e17: "-"}                       # their line styles per ductile-ice viscosity
+
+    fig, (ax_h, ax_k) = plt.subplots(1, 2, figsize=(11, 4.5))
+    print("\nvalidation against Jara-Orue & Vermeersen (2016), max |ours - theirs| at their points:")
+    for mu in [1, 3.5, 10]:
+        for eta in [1e14, 1e17]:
+            # our curve: the reference model with their settings, for each shell thickness
+            h2_ours, k2_ours = [], []
+            for D in shells:
+                p = ref.copy()
+                p.update(eta_hp=1e17, rho_ocean=1100.0, mu_ice=mu * 1e9, eta_ductile=eta, D_shell=D)
+                tides = TidalResponse(build_interior(p), n)
+                h2_ours.append(abs(complex(tides.h2)))  # they plot the magnitude of the complex Love numbers
+                k2_ours.append(abs(complex(tides.k2)))
+            ax_h.plot(shells / 1e3, h2_ours, color=colors[mu], ls=styles[eta], label=f"{mu:g} GPa, {eta:.0e} Pa s")
+            ax_k.plot(shells / 1e3, k2_ours, color=colors[mu], ls=styles[eta])
+
+            # their digitised points for the same case, and the largest difference with our curve there
+            sel = (jo["mu_ice_GPa"] == mu) & (jo["eta_ductile"] == eta)
+            ax_h.plot(jo["shell_km"][sel], jo["h2"][sel], "o", color=colors[mu], mfc="none")
+            ax_k.plot(jo["shell_km"][sel], jo["k2"][sel], "o", color=colors[mu], mfc="none")
+            dh2 = np.max(np.abs(np.interp(jo["shell_km"][sel], shells / 1e3, h2_ours) - jo["h2"][sel]))
+            dk2 = np.max(np.abs(np.interp(jo["shell_km"][sel], shells / 1e3, k2_ours) - jo["k2"][sel]))
+            print(f"  {mu:4g} GPa, {eta:.0e} Pa s:  h2 {dh2:.4f}   k2 {dk2:.4f}")
+    print("  reading uncertainty of their figures: about 0.005 (h2) and 0.002 (k2)")
+
+    ax_h.set(xlabel="ice shell thickness [km]", ylabel="|h2|")
+    ax_k.set(xlabel="ice shell thickness [km]", ylabel="|k2|")
+    ax_h.legend(title="lines: this work; circles: J-O (2016)", fontsize=8, title_fontsize=8)
+    plt.tight_layout()
+    fig.savefig("figures/p1b_validation_jaraorue.png", dpi=200)
+    plt.show()
