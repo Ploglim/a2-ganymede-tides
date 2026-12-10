@@ -122,7 +122,8 @@ if __name__ == "__main__":
     #         (a constant set to None is counted as "to define", whatever its origin says)
     status = {
         # observed
-        "G": ("observed", "same"), "R": ("observed", "same"), "sigma_R": ("observed", "same"),
+        "G": ("observed", "same"), "M_jup": ("observed", "literature"), "R_jup": ("observed", "literature"),
+        "R": ("observed", "same"), "sigma_R": ("observed", "same"),
         "GM": ("observed", "same"), "sigma_GM": ("observed", "differs"),
         "M": ("observed", "same"), "rho_mean": ("observed", "same"),
         "MoI": ("observed", "same"), "sigma_MoI": ("observed", "same"),  # hydrostatic case is itself a choice
