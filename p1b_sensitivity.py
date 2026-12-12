@@ -1,28 +1,10 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from delftide.tidal.matrix_propagator_incompressible_machinery import TidalResponse
-
 from ganymede import R, n
-from p1b_model import ref, build_interior
-
-# expected errors from JUICE errors (at 1 sigma)
-sigma = {
-    "Re(k2)": 1.0e-4,   # 3GM, Cappuccio et al. (2020) Table 3
-    "Re(h2)": 0.026,    # GALA, 2.0 % of assumed typical h2 = 1.3, Steinbruegge et al. (2015) Sect. 3.2
-    "-Im(k2)": 6.8e-5,  # 3GM, Cappuccio et al. (2020) Table 3
-}
-observables = ["Re(k2)", "Re(h2)", "-Im(k2)"]
+from p1b_model import ref, build_interior, sigma, observables, tidal_observables
 
 
-def tidal_observables(p):
-    """Re(k2), Re(h2) and -Im(k2) for the parameters p, or None if the model has no physical solution."""
-    interior = build_interior(p)
-    if interior is None:
-        return None
-    tides = TidalResponse(interior, n)
-    k2, h2 = complex(tides.k2), complex(tides.h2)
-    return {"Re(k2)": k2.real, "Re(h2)": h2.real, "-Im(k2)": -k2.imag}
 
 
 # Theo's A1 structure as one variant (A1 report, M1 mean model):

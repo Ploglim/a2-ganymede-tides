@@ -15,7 +15,8 @@ truth = tidal_observables(ref)
 # grid: same ranges as in 1b ii, ocean density as three panels
 D_shell = np.linspace(30e3, 150e3, 31)    # 4 km steps
 eta = np.logspace(13, 17, 33)             # 8 points per decade (reference 1e14 is on the grid)
-rho_ocean = [1000.0, 1110.0, 1200.0]      # J-O (2016) range ends + reference
+rho_ocean = np.arange(1000.0, 1201.0, 2.0)  # J-O (2016) range, 2 kg/m3 steps (includes the reference 1110)
+panels = [1000.0, 1110.0, 1200.0]             # ocean densities shown in figure 1: range ends + reference
 
 # misfit of every grid point in units of sigma: (model - truth) / sigma
 misfit = np.full((len(rho_ocean), len(eta), len(D_shell), len(observables)), np.nan)
@@ -83,7 +84,8 @@ def describe(D_values, eta_values):
 print(f"\ntruth (reference model): D_shell = {ref['D_shell'] / 1e3:.1f} km, eta_ductile = {ref['eta_ductile']:.0e} Pa s, "
       f"rho_ocean = {ref['rho_ocean']:.0f} kg/m3")
 ETA, D = np.meshgrid(eta, D_shell, indexing="ij")
-for i, rho in enumerate(rho_ocean):
+for rho in panels:
+    i = list(rho_ocean).index(rho)
     on_curve = ~np.isnan(k2_curve[i])
     h2_ok = np.abs(misfit[i, :, :, 1]) <= 1
     print(f"\nocean density {rho:.0f} kg/m3")
@@ -92,23 +94,23 @@ for i, rho in enumerate(rho_ocean):
     print(f"  Re(k2) + Re(h2):     {describe(k2_curve[i][k2_and_h2[i]], eta[k2_and_h2[i]])}")
 
 # Re(k2) + Im(k2) matches. Check of the interpolation: run the model at each match, its misfits should be close to 0.
-print("\nRe(k2) + Im(k2) matches:")
+print("\nRe(k2) + Im(k2) matches (check run = model run at the match, misfits in sigma: Re(k2), Re(h2), -Im(k2)):")
 for rho, D_match, eta_match, h2_match in solutions:
     p = ref.copy()
     p.update({"rho_ocean": rho, "eta_ductile": eta_match, "D_shell": D_match})
     check = tidal_observables(p)
     check_misfit = [(check[obs] - truth[obs]) / sigma[obs] for obs in observables]
-    print(f"  rho_ocean {rho:.0f}: D_shell = {D_match / 1e3:.1f} km, eta = {eta_match:.2e} Pa s, "
-          f"h2 misfit = {h2_match:+.2f} sigma -> {'all three match' if abs(h2_match) <= 1 else 'ruled out by h2'}")
-    print(f"      check run: misfits Re(k2) {check_misfit[0]:+.1f}, Re(h2) {check_misfit[1]:+.2f}, "
-          f"-Im(k2) {check_misfit[2]:+.1f} sigma")
+    print(f"  rho_ocean {rho:.0f}: D_shell {D_match / 1e3:6.1f} km, eta {eta_match:.2e} Pa s, "
+          f"h2 misfit {h2_match:+.2f} -> {'all three' if abs(h2_match) <= 1 else 'ruled out by h2'}   "
+          f"(check run: {check_misfit[0]:+.1f}, {check_misfit[1]:+.2f}, {check_misfit[2]:+.1f})")
 if not solutions:
     print("  none")
 
 # Figure: one panel per ocean density. Bands = within 1 sigma of the truth; blue line = Re(k2) matches exactly.
 colors = {"Re(k2)": "tab:blue", "Re(h2)": "tab:orange", "-Im(k2)": "tab:green"}
 fig, axes = plt.subplots(1, 3, figsize=(15, 4.8), sharey=True)
-for i, (ax, rho) in enumerate(zip(axes, rho_ocean)):
+for ax, rho in zip(axes, panels):
+    i = list(rho_ocean).index(rho)
     ax.contourf(D_shell / 1e3, eta, misfit[i, :, :, 1], levels=[-1, 1], colors=[colors["Re(h2)"]], alpha=0.3)
     ax.contour(D_shell / 1e3, eta, misfit[i, :, :, 2], levels=[0], colors=[colors["-Im(k2)"]], linewidths=2)
     ax.plot(k2_curve[i] / 1e3, eta, color=colors["Re(k2)"], lw=2)
@@ -127,4 +129,47 @@ handles = [Line2D([], [], color=colors["Re(k2)"], lw=2, label="Re(k2) = truth (b
 fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False)
 plt.tight_layout(rect=(0, 0.12, 1, 1))
 fig.savefig("figures/p1b_grid.png", dpi=200)
+
+# Figure 2: the Re(k2) + Im(k2) matches for every ocean density, filled where h2 is also within 1 sigma.
+sol = np.array(solutions)  # columns: ocean density, shell thickness, viscosity, h2 misfit
+all_ok = np.abs(sol[:, 3]) <= 1
+# the matches form two branches that meet at the nose of the Im(k2) curve (~2e14 Pa s, at rho_ocean ~1103):
+# below it the soft side of the dissipation peak, above it the branch near the peak
+for branch, on_branch in [("soft side of the peak", sol[:, 2] < 2e14), ("near the peak", sol[:, 2] >= 2e14)]:
+    ok = all_ok & on_branch
+    if ok.any():
+        print(f"\nall three match, {branch}: ocean density {sol[ok, 0].min():.0f}-{sol[ok, 0].max():.0f} kg/m3, "
+              f"{describe(sol[ok, 1], sol[ok, 2])}")
+fig2, (ax_D, ax_eta) = plt.subplots(1, 2, figsize=(11, 4.2), sharex=True)
+for ax, column, scale, label in [(ax_D, 1, 1e-3, "ice-shell thickness [km]"),
+                                 (ax_eta, 2, 1.0, "ductile-ice viscosity [Pa s]")]:
+    ax.plot(sol[all_ok, 0], sol[all_ok, column] * scale, "o", color="black", label="h2 within 1 sigma")
+    ax.plot(sol[~all_ok, 0], sol[~all_ok, column] * scale, "o", mfc="white", mec="black", label="h2 outside 1 sigma")
+    ax.plot(ref["rho_ocean"], [ref["D_shell"], ref["eta_ductile"]][column - 1] * scale, "*", color="red", ms=14,
+            mec="black", label="truth (reference model)")
+    ax.set(xlabel="ocean density [kg/m$^3$]", ylabel=label)
+ax_eta.set_yscale("log")
+ax_D.axhline(150, color="0.5", ls="--", lw=1, label="upper end of shell range")
+for ax in (ax_D, ax_eta):
+    ax.set_xlim(1000, 1200)  # full prior range of ocean density (J-O 2016): no matches below ~1103
+ax_D.legend(frameon=False, loc="center left")
+fig2.suptitle("Interiors matching Re(k2) and Im(k2) exactly")
+plt.tight_layout()
+fig2.savefig("figures/p1b_grid_ocean_density.png", dpi=200)
+
+# Figure 3: the model itself, independent of the truth: Love numbers over the grid at the reference ocean density.
+# White line = the contour equal to the truth (that is the curve used in figure 1).
+i = list(rho_ocean).index(ref["rho_ocean"])
+values = misfit[i] * np.array([sigma[obs] for obs in observables]) + np.array([truth[obs] for obs in observables])
+fig3, axes3 = plt.subplots(1, 3, figsize=(15, 4.5), sharey=True)
+for m, (ax, obs) in enumerate(zip(axes3, observables)):
+    filled = ax.contourf(D_shell / 1e3, eta, values[:, :, m], levels=20, cmap="viridis")
+    fig3.colorbar(filled, ax=ax, label=obs)
+    ax.contour(D_shell / 1e3, eta, values[:, :, m], levels=[truth[obs]], colors="white", linewidths=2)
+    ax.plot(ref["D_shell"] / 1e3, ref["eta_ductile"], "*", color="red", ms=14, mec="black")
+    ax.set(yscale="log", xlabel="ice-shell thickness [km]", title=f"{obs}, ocean density {ref['rho_ocean']:.0f} kg/m$^3$")
+axes3[0].set_ylabel("ductile-ice viscosity [Pa s]")
+plt.tight_layout()
+fig3.savefig("figures/p1b_grid_love_numbers.png", dpi=200)
+
 plt.show()
