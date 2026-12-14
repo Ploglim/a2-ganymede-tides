@@ -59,7 +59,8 @@ Run each script from the repository folder, in this order:
 
 | Script | Figures | Report section |
 |---|---|---|
-| (fill in as you go) | | |
+| `p2b_evolution.py <run>`, for each run in `docs/p2b_notes.md` | `results/p2b_<run>.npz` (+ quick looks `figures/p2b_<run>_*.png`, not in the report) | 2b i–iii |
+| `p2b_figures.py` (after all 8 runs) | `p2b_i_reference.png`, `p2b_ii_sensitivity.png`, `p2b_iii_tidal_response.png`, `p2b_grid_check.png` | 2b i, ii, iii |
 
 ## Working together
 
