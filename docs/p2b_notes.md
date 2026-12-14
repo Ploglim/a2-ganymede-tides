@@ -17,22 +17,26 @@ These notes explain how Part 2b is set up and why it looks the way it does. The 
   7. integration;
   8. results and checks;
   9. quick-look figures and saved results.
-- **`p2b_figures.py`** makes the report figures from the saved results, in a few seconds. It needs all the runs below first.
+- **`p2b_figures.py`** makes the report figures from the saved results, in a few seconds. It needs all the runs below first. It also prints the tidal response at the three epochs of 2b iii.
+  - `figures/p2b_i_reference.png` (2b i): temperature of the HP ice, ocean and shell; shell and ocean thickness against Juno and Part 1b; heat sources.
+  - `figures/p2b_ii_sensitivity.png` (2b ii): ocean and shell of the runs without tides, with the depth below which ice Ih can't exist (156 km, 208.6 MPa).
+  - `figures/p2b_iii_tidal_response.png` (2b iii): shell, Re(k2) and the k2 difference between `episode` and `ref`, against JUICE's errors.
+  - `figures/p2b_grid_check.png` (verification): `ref` with 20 and 40 grid points.
 
 ## The runs
 
 | Run | What it is for | Differs from `ref` | Used in | Runtime |
 |---|---|---|---|---|
-| `ref` | reference evolution | – | 2b i, 2b iii | ~1–5 min |
-| `ref_grid40` | grid check | 40 grid points per conductive layer | verification | ~1–12 min |
-| `episode` | eccentricity episode (Q5) | e = 0.015 from 0.18 to 3.75 Gyr (Bland et al. 2009) | 2b iii | ~1–5 min |
+| `ref` | reference evolution | – | 2b i, 2b iii | ~1 min |
+| `ref_grid40` | grid check | 40 grid points per conductive layer | verification | ~2 min |
+| `episode` | eccentricity episode (Q5) | e = 0.015 from 0.18 to 3.75 Gyr (Bland et al. 2009) | 2b iii | ~1 min |
 | `runB` | reference without tides | no tides | 2b ii | < 1 min |
 | `runA` | softer ice | no tides, ice viscosity 1e14 Pa s | 2b ii | < 1 min |
 | `runC` | stiffer ice | no tides, ice viscosity 1e16 Pa s | 2b ii | < 1 min |
 | `runD` | shell that only conducts | no tides, 1e14 Pa s, shell convection off | 2b ii | < 1 min |
 | `run1` | cold mantle start | no tides, 1e14 Pa s, mantle starts at 300 K | 2b ii | < 1 min |
 
-Runtimes vary a lot between machines: the Linux sandbox ran `ref` in 40 s, Windows in about 5 min.
+Runtimes are for Théotime's PC, with the runs one after another: all eight take about 6 minutes. Started in parallel they slow each other down a lot (`ref` then took 5 min).
 
 To redo everything:
 
@@ -77,13 +81,14 @@ Things that went wrong on the way, and what we changed:
    - the hot mantle, whose viscosity (~1e16 Pa s at 2000 K) sits right at the tidal dissipation peak.
 
    Together they gave ~1e13 W. We now keep the HP-ice viscosity constant at 1e14 Pa s, its value at the melting point, as in Part 1b, and let the mantle respond elastically to tides, like the 1e20 Pa s mantle of Part 1b. This changes only the tidal model, so the runs without tides are unaffected. Afterwards the two ways of computing the tidal heating agree to 1.7 % (before: 10–14 %).
-7. **DelfTIDE's volume integral of the tidal heating fails at about 10 % of the sampled times.** It's only a diagnostic; we use the Love-number form instead. To report to the TAs.
+7. **DelfTIDE's volume integral of the tidal heating fails at 10–30 % of the sampled times** (19 of 181 with 20 grid points, 55 of 181 with 40). It's only a diagnostic; we use the Love-number form instead. To report to the TAs.
+8. **DelfTIDE's radiogenic power has a small step.** It stays within ±0.5 % of the value straight from the isotopes, but steps down by ~1 % once per run, at a different time in each run (2.94 Gyr in `ref`, 3.81 Gyr in `episode`, 0.25 Gyr in `run1`). So it's numerical, not the isotope data, and too small to matter. It shows as a tiny kink in panel (c) of the 2b i figure. Also one for the TAs.
 
 ## Checks (printed by `p2b_evolution.py` for every run)
 - At t = 0: layer tops, mass (difference with M ~5e-13), moment of inertia (0.3159, slightly below Part 1b's 0.3161 because of the thin starting shell), radiogenic power, ice VI conductivity (two fits agree, 1.73 W/m/K).
 - Today:
   1. mass conserved (< 1e-8);
-  2. radiogenic power (DelfTIDE's integral against the isotopes, 2.97e11 W);
+  2. radiogenic power (DelfTIDE's integral against the isotopes, 2.97e11 W; see log item 8);
   3. conductive steady-state shell (142 km, an upper bound: the mantle is still cooling);
   4. shell base pressure below the ice Ih–III limit of 208.6 MPa;
   5. HP-ice base below the ice VI melting point (true today; not during the first ~0.1 Gyr, a known limitation);
@@ -101,6 +106,6 @@ Things that went wrong on the way, and what we changed:
 - In the tidal model: HP-ice viscosity constant and mantle elastic.
 
 ## Open items
-- 2b iii: write up the tidal response at the three epochs (3.5 Gyr, 4.0 Gyr, today) against JUICE and Part 1b.
-- Report the two DelfTIDE issues to the TAs.
+- 2b iii: write up the tidal response at the three epochs (3.5 Gyr, 4.0 Gyr, today) against JUICE and Part 1b. The key point for Q5 (today 4.4 sigma in Re(k2), but the same as a 0.8 km thinner shell) is not on the figure, so it has to be in the text and the caption.
+- Report the three DelfTIDE issues to the TAs (log items 2, 7 and 8).
 - Placeholder references in the bib: Bennacer2025, Bagheri2022, DelfTIDE.
