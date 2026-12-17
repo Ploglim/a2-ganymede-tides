@@ -13,6 +13,7 @@ Figures
                                                  heat sources
     figures/p2bT_ii_sensitivity.png      2b ii:  shell and ocean of every run, grouped by what changes
     figures/p2bT_iii_tidal_response.png  2b iii: Re(k2), -Im(k2), Re(h2) in time, with the epochs of each run
+    figures/p2bT_iii_memory.png          2b iii: the same for the history runs, minus the reference, in JUICE sigmas
     figures/p2bT_iii_today.png           2b iii: today's Love numbers of every run against the reference,
                                                  in JUICE's 1-sigma errors: does the tidal response remember?
 Printed: today's Love numbers of every run, their difference from the reference in JUICE sigmas, and the spread
@@ -28,10 +29,13 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 
+from ganymede import G, M, R, sigma_R   # observed mass, radius and its 1-sigma error (ganymede.py)
 from p1b_model import observables, ref, sigma, tidal_observables   # JUICE 1-sigma errors (Cappuccio et al. 2020)
 
 GYR = u.Gyr.to(u.s)   # [s] 1 Gyr
 JUNO_MWR = (101 - 27, 101 + 27)   # [km] conductive-layer thickness from Juno MWR (Brown et al. 2023)
+DETECT_SIGMA = 3.0   # a difference counts as visible to JUICE above 3 sigma (below: not distinguishable)
+P_IH_MAX = 208.566e6   # [Pa] ice Ih-III-liquid triple point (IAPWS R14-08): no ice Ih at higher pressure
 REFERENCE = "run_ref_itdes"   # reference run with tides (dry olivine mantle, 1600 K, ice 1e14 Pa s)
 NO_TIDES = "run_ref"          # the same without tides
 
@@ -56,6 +60,8 @@ GROUPS = {
 # The frozen start is not among them: DelfTIDE cannot melt the HP ice, so it ends with a thicker HP layer (section 4
 # of p2b_evolution_Matteo.py), i.e. a different structure, not only a different history
 HISTORY_RUNS = ["run_cold_mantle", "run_hot_mantle", "run_kimura_mantle", "run_episode1", "run_episode2"]
+# Runs that end almost on top of another curve get a dashed line, so both stay visible
+LINESTYLES = {"run_elastic_mantle": "--", "run_iceviscosity_2": "--"}   # on the reference / on ice 1e15
 COLORS = {REFERENCE: REF_COLOR}
 LABELS = {REFERENCE: "reference (dry mantle, 1600 K, ice 1e14 Pa s)", NO_TIDES: "reference without tides"}
 for group in GROUPS.values():
@@ -81,12 +87,43 @@ def run_name(path):
     return os.path.basename(path)[len("p2bT_"):-len(".npz")]
 
 
+def radius_today(run):
+    """Radius today [m]: top of the HP ice + ocean + ice shell."""
+    return float(run["R_hp"]) + run["D_ocean"][-1] + run["D_shell"][-1]
+
+
+def shell_base_pressure(run):
+    """Hydrostatic pressure [Pa] at the base of today's ice shell: p = int rho_ice g(r) dr, with g(r) = G M(r) / r^2
+    and M(r) the mass below r (the whole body minus the ice above r). Same values as check 3 of the evolution script."""
+    R_top = radius_today(run)
+    r = np.linspace(R_top - run["D_shell"][-1], R_top, 400)                  # [m] through the shell
+    M_r = M - ref["rho_ice"] * 4 / 3 * np.pi * (R_top**3 - r**3)            # [kg] mass below r
+    return ref["rho_ice"] * np.trapezoid(G * M_r / r**2, r)
+
+
+def flag(run):
+    """Why a run's end state is not Ganymede: '' if fine; ice Ih beyond its stability limit (unphysical);
+    radius more than 2 sigma from the observed one (ruled out by the observation)."""
+    notes = []
+    if shell_base_pressure(run) > P_IH_MAX:
+        notes.append("shell base beyond ice Ih limit")
+    n_sig_R = (radius_today(run) - R) / sigma_R
+    if abs(n_sig_R) > 2:
+        notes.append(f"radius {n_sig_R:+.1f} σ")
+    return "; ".join(notes)
+
+
 print("loading runs:")
 runs = {name: load(name) for name in [REFERENCE, NO_TIDES] + [n for g in GROUPS.values() for n in g]}
 runs = {name: run for name, run in runs.items() if run is not None}
 if REFERENCE not in runs:
     raise SystemExit(f"the reference run is needed: python p2b_evolution_Theo.py {REFERENCE}")
 ref_run = runs[REFERENCE]
+SHORT_LABELS = dict(LABELS)   # labels without the flags, for the y axis of the "today" figure
+SHORT_LABELS.update({"run_episode1": "e = 0.015 episode (Bland 2009)", "run_episode2": "e = 0.07 episode (Showman 1997)"})
+for name, run in runs.items():   # mark in every legend the runs whose end state is not Ganymede
+    if flag(run):
+        LABELS[name] = f"{LABELS[name]} [{flag(run)}]"
 os.makedirs("figures", exist_ok=True)
 
 
@@ -151,7 +188,7 @@ plt.savefig("figures/p2bT_i_reference.png", dpi=200)
 # 2b ii: shell and ocean of every run, one column per group
 ####
 
-fig, axes = plt.subplots(2, len(GROUPS), figsize=(18, 7.5), sharex=True, sharey="row", constrained_layout=True)
+fig, axes = plt.subplots(2, len(GROUPS), figsize=(18, 9.5), sharex=True, sharey="row", constrained_layout=True)
 for col, (group, members) in enumerate(GROUPS.items()):
     ax_s, ax_o = axes[0, col], axes[1, col]
     ax_s.axhspan(*JUNO_MWR, color="0.9", lw=0, label="Juno MWR")
@@ -162,11 +199,13 @@ for col, (group, members) in enumerate(GROUPS.items()):
         run = runs[name]
         shade_episode(ax_s, run, COLORS[name])
         shade_episode(ax_o, run, COLORS[name])
-        ax_s.plot(*shell_where_ocean(run), color=COLORS[name], lw=2, label=LABELS[name])
-        ax_o.plot(run["t"] / GYR, run["D_ocean"] / 1e3, color=COLORS[name], lw=2)
+        ls = LINESTYLES.get(name, "-")
+        ax_s.plot(*shell_where_ocean(run), color=COLORS[name], lw=2, ls=ls, label=LABELS[name])
+        ax_o.plot(run["t"] / GYR, run["D_ocean"] / 1e3, color=COLORS[name], lw=2, ls=ls)
     ax_s.set_title(f"({'abcd'[col]}) {group}")
     ax_o.set_xlabel("time (Gyr)")
-    ax_s.legend(fontsize=7, loc="upper left")
+    handles, names = ax_s.get_legend_handles_labels()   # legend under the column, so it never hides a curve
+    ax_o.legend(handles, names, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.16))
 axes[0, 0].set_ylabel("ice shell thickness (km)\n(while the ocean exists)")
 axes[1, 0].set_ylabel("ocean thickness (km)")
 plt.savefig("figures/p2bT_ii_sensitivity.png", dpi=200)
@@ -188,7 +227,7 @@ for ax, (title, series, at_epochs) in zip(axes, quantities):
         run = runs[name]
         shade_episode(ax, run, COLORS[name])
         ax.plot(run["t_map"] / GYR, series(run), color=COLORS[name], lw=2, label=LABELS[name])
-        if "q3_t" in run:   # the epochs of 2b iii (events, episode, 0.5 and 2 Gyr, today)
+        if "q3_t" in run:   # the epochs of 2b iii (events, episode, 1 and 2 Gyr, today)
             ax.plot(run["q3_t"] / GYR, at_epochs(run), "o", ms=7, mfc=COLORS[name], mec="white", mew=1.5)
     ax.set(xlabel="time (Gyr)", ylabel=title, title=title)
     if title == "-Im(k2)":
@@ -196,6 +235,41 @@ for ax, (title, series, at_epochs) in zip(axes, quantities):
 axes[0].plot([], [], "o", color="0.4", mec="white", label="epochs of 2b iii")
 axes[0].legend(fontsize=8)
 plt.savefig("figures/p2bT_iii_tidal_response.png", dpi=200)
+
+
+####
+# 2b iii (1b): does the tidal response remember? Each history run minus the reference, in JUICE 1-sigma errors,
+# over time. All runs are saved on the same 181 times (t_map). Before ~1 Gyr the grid check (20 vs 40 points) gives
+# Re(k2) errors of up to ~20 sigma, so that part is shaded
+####
+
+memory_series = [("Re(k2)", lambda r: r["k2_real"]), ("-Im(k2)", lambda r: -r["k2_imag"]),
+                  ("Re(h2)", lambda r: r["h2_real"])]
+fig, axes = plt.subplots(1, 3, figsize=(17, 5.6), sharey=True, constrained_layout=True)
+for ax, (key, series) in zip(axes, memory_series):
+    ax.axhspan(-DETECT_SIGMA, DETECT_SIGMA, color="0.9", lw=0, label=f"within {DETECT_SIGMA:g}σ (not distinguishable)")
+    ax.axvspan(0, 1.0, facecolor="none", edgecolor="0.6", hatch="//", lw=0, label="before 1 Gyr: grid uncertainty up to ~20σ in Re(k2)")
+    ax.axhline(0, color=REF_COLOR, lw=1)
+    for name in [n for n in HISTORY_RUNS if n in runs]:
+        run = runs[name]
+        n_sig = (series(run) - series(ref_run)) / sigma[key]   # [sigma] on the shared times t_map
+        ls = "--" if flag(run) else "-"   # dashed: end state not Ganymede
+        ax.plot(run["t_map"] / GYR, n_sig, color=COLORS[name], lw=2, ls=ls, label=LABELS[name])
+        fixed = [i for i, label in enumerate(run["q3_label"]) if str(label) in ("1.0 Gyr", "2.0 Gyr", "today")]
+        q3 = run["q3_k2"] if "k2" in key else run["q3_h2"]
+        ref_q3 = {str(l): v for l, v in zip(ref_run["q3_label"], ref_run["q3_k2"] if "k2" in key else ref_run["q3_h2"])}
+        for i in fixed:   # the 2b iii epochs at equal age: 1 Gyr, 2 Gyr, today
+            value = -q3[i].imag if key == "-Im(k2)" else q3[i].real
+            ref_value = -ref_q3[str(run["q3_label"][i])].imag if key == "-Im(k2)" else ref_q3[str(run["q3_label"][i])].real
+            ax.plot(run["q3_t"][i] / GYR, (value - ref_value) / sigma[key], "o", ms=7, mfc=COLORS[name],
+                    mec="white", mew=1.5)
+    ax.set_yscale("symlog", linthresh=1)   # linear within +-1 sigma, logarithmic outside
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set(xlabel="time (Gyr)", title=f"{key}: run − reference, σ = {sigma[key]:.1e}")
+axes[0].set_ylabel("(run − reference) / σ_JUICE")
+axes[0].plot([], [], "o", color="0.4", mec="white", label="1 Gyr, 2 Gyr, today")
+fig.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncol=4, fontsize=8)   # under the panels
+plt.savefig("figures/p2bT_iii_memory.png", dpi=200)
 
 
 ####
@@ -217,23 +291,31 @@ y = np.arange(len(rows))[::-1]
 
 fig, axes = plt.subplots(1, 3, figsize=(17, 0.42 * len(rows) + 2.2), sharey=True, constrained_layout=True)
 for ax, key in zip(axes, observables):
-    ax.axvspan(-1, 1, color="0.88", lw=0, label="within JUICE 1σ")
+    ax.axvspan(-DETECT_SIGMA, DETECT_SIGMA, color="0.94", lw=0, label=f"within {DETECT_SIGMA:g}σ (not distinguishable)")
+    ax.axvspan(-1, 1, color="0.85", lw=0, label="within JUICE 1σ")
     ax.axvline(0, color=REF_COLOR, lw=1)
     for yi, name in zip(y, rows):
         if name is None:
             continue
         n_sig = (today(runs[name])[key] - ref_today[key]) / sigma[key]
-        ax.plot(n_sig, yi, "o", ms=8, color=REF_COLOR)   # one colour: the run is named on the y axis
+        filled = not flag(runs[name])   # open marker: end state not Ganymede (see the label)
+        ax.plot(n_sig, yi, "o", ms=8, color=REF_COLOR, mfc=REF_COLOR if filled else "white")
     ax.set_xscale("symlog", linthresh=1)   # linear within ±1 sigma, logarithmic outside
     ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))   # 100 instead of 10^2
     ax.set(xlabel=f"(run − reference) / σ_JUICE", title=f"{key}: reference {ref_today[key]:.4g}, "
                                                         f"σ = {sigma[key]:.1e}\n(Part 1b: {part1b[key]:.4g})")
-axes[0].set_yticks([yi for yi, name in zip(y, rows) if name], [LABELS[name] for name in rows if name])
+axes[0].set_yticks([yi for yi, name in zip(y, rows) if name], [SHORT_LABELS[name] for name in rows if name])
+for yi, name in zip(y, rows):   # why an end state is not Ganymede: right of the last panel, not in the y labels
+    if name and flag(runs[name]):
+        axes[-1].text(1.03, yi, flag(runs[name]).replace("shell base beyond ice Ih limit", "beyond ice Ih"),
+                      transform=axes[-1].get_yaxis_transform(), va="center", fontsize=8, color="0.3")
 axes[0].text(-0.02, y[0] + 0.6, "different history", transform=axes[0].get_yaxis_transform(), ha="right",
              fontweight="bold", fontsize=9)
 if property_runs:
     axes[0].text(-0.02, y[len(history_runs) + 1] + 0.6, "different properties", ha="right", fontweight="bold",
                  fontsize=9, transform=axes[0].get_yaxis_transform())
+axes[0].plot([], [], "o", ms=8, color=REF_COLOR, label="end state fits Ganymede")
+axes[0].plot([], [], "o", ms=8, color=REF_COLOR, mfc="white", label="end state not Ganymede (reason on the right)")
 axes[0].legend(fontsize=8, loc="lower left")
 plt.savefig("figures/p2bT_iii_today.png", dpi=200)
 
@@ -244,27 +326,30 @@ plt.savefig("figures/p2bT_iii_today.png", dpi=200)
 
 print(f"\n2b iii: today's tidal response, difference from the reference in JUICE 1-sigma errors")
 print(f"  {'run':22s} {'shell':>8s} {'Re k2':>8s} {'Re h2':>7s} {'-Im k2':>9s}   "
-      f"{'dRe k2':>7s} {'dRe h2':>7s} {'d-Im k2':>8s}  [sigma]")
+      f"{'dRe k2':>7s} {'dRe h2':>7s} {'d-Im k2':>8s}  [sigma]   {'R':>7s}  flag")
 for name in [REFERENCE] + history_runs + property_runs:
     obs = today(runs[name])
     d = {key: (obs[key] - ref_today[key]) / sigma[key] for key in observables}
     print(f"  {name:22s} {runs[name]['D_shell'][-1] / 1e3:5.1f} km {obs['Re(k2)']:8.4f} {obs['Re(h2)']:7.4f} "
-          f"{obs['-Im(k2)']:9.2e}   {d['Re(k2)']:+7.1f} {d['Re(h2)']:+7.1f} {d['-Im(k2)']:+8.1f}")
+          f"{obs['-Im(k2)']:9.2e}   {d['Re(k2)']:+7.1f} {d['Re(h2)']:+7.1f} {d['-Im(k2)']:+8.1f}   "
+          f"{(radius_today(runs[name]) - R) / sigma_R:+5.1f} σ  {flag(runs[name])}")
 print(f"  {'Part 1b model':22s} {ref['D_shell'] / 1e3:5.1f} km {part1b['Re(k2)']:8.4f} {part1b['Re(h2)']:7.4f} "
       f"{part1b['-Im(k2)']:9.2e}")
 
-# Memory: runs that only differ in their history. Below 1 sigma JUICE could not tell the histories apart
+# Memory: runs that only differ in their history. Below DETECT_SIGMA JUICE could not tell the histories apart
 for name in history_runs:
     obs = today(runs[name])
     worst = max(abs(obs[key] - ref_today[key]) / sigma[key] for key in observables)
     print(f"  memory of {name:18s}: largest difference {worst:8.1f} sigma -> "
-          f"{'forgotten (JUICE cannot see it)' if worst < 1 else 'remembered (JUICE could see it)'}")
+          f"{'forgotten (JUICE cannot see it)' if worst < DETECT_SIGMA else 'remembered (JUICE could see it)'}"
+          + (f"   [{flag(runs[name])}]" if flag(runs[name]) else ""))
 
 # What a difference in Re(k2) means: Re(k2) mostly follows today's shell thickness, so a difference of one sigma
 # equals a small change of shell. Slope from the runs with the same structure and materials as the reference, which
 # differ only in their history (linear fit)
 same_structure = [REFERENCE] + history_runs
-with_ocean = [n for n in same_structure if runs[n]["D_ocean"][-1] > 0]
+with_ocean = [n for n in same_structure if runs[n]["D_ocean"][-1] > 0
+              and shell_base_pressure(runs[n]) <= P_IH_MAX]   # leave out shells beyond the ice Ih limit
 if len(with_ocean) >= 3:
     D = np.array([runs[n]["D_shell"][-1] / 1e3 for n in with_ocean])
     k2 = np.array([today(runs[n])["Re(k2)"] for n in with_ocean])

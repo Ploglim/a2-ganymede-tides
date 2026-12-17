@@ -1,6 +1,7 @@
 """Theotime's copy of p2b_evolution_Matteo.py (commit d921cf9, 17 Dec): reference ice viscosity 1e14 Pa s.
 Changes: output names p2bT_* (no clash with Matteo's results), default run = reference, grid-check run,
-comment of run_ice_viscosity_3. Physics identical to Matteo's version.
+comment of run_ice_viscosity_3, fixed 2b iii epochs at 1 and 2 Gyr, the 2b ii grid (grid_* runs, section 1).
+Physics identical to Matteo's version.
 
 Part 2b: thermal evolution of the layered Ganymede of Part 1b, with DelfTIDE v0.0b2.
 
@@ -84,6 +85,31 @@ RUNS = {
     #"ref": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=True, tides=True),
     #"ref_grid40": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=True, tides=True, n_grid=40),
 }
+
+# 2b ii grid: ice viscosity at the melting point x initial mantle temperature, the two choices that change today's
+# shell most in the one-at-a-time runs. Without tides (they thin today's shell by ~4 km in the reference, see
+# run_ref vs run_ref_itdes) so each run takes ~0.5 min. Ranges:
+#   ice eta0: 1e13-1e16 Pa s, the range usually cited for ice at its melting point (Kimura et al. 2009, from
+#             Showman et al. 1997), finer between 1e14 and 1e15 where the shell switches from convecting to conducting
+#   mantle T0: 1250 K (Kimura et al. 2009), 1400 K, 1600 K (Bland et al. 2008), 1800 K, 2000 K (Bland et al. 2009)
+GRID_ETA = [1e13, 3e13, 1e14, 2e14, 5e14, 1e15, 1e16]   # [Pa s]
+GRID_T0 = [1250.0, 1400.0, 1600.0, 1800.0, 2000.0]      # [K]
+
+
+def grid_name(eta0, T0):
+    """Run name of one grid point, e.g. grid_eta2e14_T1600."""
+    exponent = int(np.floor(np.log10(eta0)))
+    return f"grid_eta{round(eta0 / 10**exponent)}e{exponent}_T{T0:.0f}"
+
+
+for eta0 in GRID_ETA:
+    for T0 in GRID_T0:
+        RUNS[grid_name(eta0, T0)] = dict(T_mantle_0=T0, ice_eta0=eta0, shell_convection=True, mantle="dry")
+
+if len(sys.argv) > 1 and sys.argv[1] == "--list":   # used by run_p2b_Theo.py: print the run names and stop
+    print("\n".join(RUNS))
+    sys.exit()
+
 RUN = sys.argv[1] if len(sys.argv) > 1 else "run_ref_itdes"
 settings = RUNS[RUN]
 T_MANTLE_0 = settings["T_mantle_0"]   # [K] uniform initial mantle temperature, or "kimura" for a linear profile (section 5)
@@ -676,7 +702,9 @@ if TIDES:
         q3 += [(t_thin, "episode: thinnest shell", epoch_at(t_thin))]
         t_after = min(t_ep1 + 0.25 * GYR, t_last)
         q3 += [(t_after, "0.25 Gyr after the episode", epoch_at(t_after))]
-    for t_fixed in (0.5 * GYR, 2.0 * GYR):
+    # Fixed times at 1.0 and 2.0 Gyr (was 0.5): the grid check (20 vs 40 points) gives Re k2 errors up to ~20 JUICE sigma
+    # before ~0.5 Gyr, ~2-4 sigma at 1 Gyr, ~1 sigma at 2 Gyr and < 0.1 sigma today
+    for t_fixed in (1.0 * GYR, 2.0 * GYR):
         q3 += [(t_fixed, f"{t_fixed / GYR:.1f} Gyr", epoch_at(t_fixed))]
     q3 += [(t_last, "today", epochs[-1])]
     q3.sort(key=lambda row: row[0])
