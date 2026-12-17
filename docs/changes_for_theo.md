@@ -180,8 +180,11 @@ Matteo's copy: p2b_evolution_Matteo.py (Théotime's original p2b_evolution.py un
 - **Tidal power with soft ice tracks the shell thickness**: warm convecting ice near the Maxwell peak dissipates;
   -Im(k2) grows with the convecting layer (42 km today); 1.3e10 W at 1.2 Gyr, 1.2e10 W at 2 Gyr, 2.8e10 W today.
 - **Episode 2: -Im(k2) drops (7.8e-4 -> 7.2e-4)** while the power rises x2900 (e^2): the shell thins to 5.7 km, so less
-  warm ice. Tidal heat is put at the shell base (basal_heat_flux=True): it melts ice instead of warming it, so no
-  Showman-type softening feedback. Limitation for the report.
+  warm ice. Checked (17 Dec) with tidal heat deposited where it is made, as the course notebook does for strong tides
+  (basal_heat_flux=False, 40 shell grid points): episode 2 identical within 1% (-Im k2 7.26e-4 at the thinnest shell,
+  same 5.5 km, peak 7.55e12 W); episode 1 and reference also unchanged today (Re k2 within 1e-4). So the drop is
+  physical, not an artefact of basal_heat_flux: with eta0 = 1e15 the shell conducts and its base is pinned at the
+  melting point, so heat made near the base melts ice in both cases.
 - **Distinguishability**: pairwise distance today (3 observables combined, JUICE sigmas): ref-hot 9.0, ref-ep1 6.6,
   ref-ep2 0.9, hot-ep1 2.4, ref-hp_up 8.3. Almost all in Re(k2), which tracks today's shell (1 sigma ~ 0.17 km);
   h2 and -Im(k2) < 1 sigma among history runs. JUICE would see the shell thickness, not the path (degenerate).

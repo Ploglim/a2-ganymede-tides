@@ -58,25 +58,26 @@ T_MELT = 273.15          # [K] melting temperature of ice Ih, DelfTIDE default (
 # Every 2b run, by name. All other choices are the same for every run (sections 2-6).
 RUNS = {
     # radiogenic heating only (2b ii)
-    "run_ref": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,mantle='dry'),   # reference without tides
-    "run_ice_viscosity_1": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,mantle='dry',tides=True),   # softer ice
-    "run_ref_itdes": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,mantle='dry',tides=True),   # reference with tides
+    "run_ref": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,mantle='dry'),   # reference without tides
+    "run_ice_viscosity_1": dict(T_mantle_0=1600.0, ice_eta0=1e13, shell_convection=True,mantle='dry',tides=True),   # softer ice
+    "run_ice_viscosity_3": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,mantle='dry',tides=True),   # softer ice
+    "run_ref_itdes": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,mantle='dry',tides=True),   # reference with tides
     "run_iceviscosity_2": dict(T_mantle_0=1600.0, ice_eta0=1e16, shell_convection=True,mantle='dry',tides=True),   # stiffer ice
-    "run_wet_mantle": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,mantle='wet',tides=True),   # wet mantle
-    "run_elastic_mantle": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True, mantle='dry', mantle_elastic=True, tides=True),   # elastic mantle (dry olivine viscosity)
-    "run_cold_mantle": dict(T_mantle_0=300.0, ice_eta0=1e15, shell_convection=True,mantle='dry',tides=True),   # cold mantle
-    "run_hot_mantle": dict(T_mantle_0=2000.0, ice_eta0=1e15, shell_convection=True,mantle='dry',tides=True),   # hot mantle
-    "run_kimura_mantle": dict(T_mantle_0='kimura', ice_eta0=1e15, shell_convection=True,mantle='dry',tides=True),   # linear mantle temperature as in Kimura
-    "run_hp_up": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True, mantle='dry', tides=True, dR_hp=50e3),   # HP ice top 50 km higher
-    "run_hp_down": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True, mantle='dry', tides=True, dR_hp=-50e3),   # HP ice top 50 km lower
-    "run_no_ocean": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True, mantle='dry', tides=True, no_ocean=True),   # frozen start
-    "run_salty_ocean": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True, mantle='dry', tides=True, salty_ocean=True),   # denser (salty) ocean, 1200 kg/m^3
-    "runD": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=False),  # shell only conducts
+    "run_wet_mantle": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,mantle='wet',tides=True),   # wet mantle
+    "run_elastic_mantle": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True, mantle='dry', mantle_elastic=True, tides=True),   # elastic mantle (dry olivine viscosity)
+    "run_cold_mantle": dict(T_mantle_0=300.0, ice_eta0=1e14, shell_convection=True,mantle='dry',tides=True),   # cold mantle
+    "run_hot_mantle": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=True,mantle='dry',tides=True),   # hot mantle
+    "run_kimura_mantle": dict(T_mantle_0='kimura', ice_eta0=1e14, shell_convection=True,mantle='dry',tides=True),   # linear mantle temperature as in Kimura
+    "run_hp_up": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True, mantle='dry', tides=True, dR_hp=50e3),   # HP ice top 50 km higher
+    "run_hp_down": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True, mantle='dry', tides=True, dR_hp=-50e3),   # HP ice top 50 km lower
+    "run_no_ocean": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True, mantle='dry', tides=True, no_ocean=True),   # frozen start
+    "run_salty_ocean": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True, mantle='dry', tides=True, salty_ocean=True),   # denser (salty) ocean, 1200 kg/m^3
+    #"runD": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=False),  # shell only conducts
     # with tides: reference (2b i), grid check, eccentricity episode (Q5, 2b iii)
-    "run_episode1": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,  mantle='dry',tides=True, episode1=True),# first episode from Bland et al
-    "run_episode2": dict(T_mantle_0=1600.0, ice_eta0=1e15, shell_convection=True,  mantle='dry',tides=True, episode2=True),# second high eccentricity episode from Showman et al 1997
-    "ref": dict(T_mantle_0=2000.0, ice_eta0=1e15, shell_convection=True, tides=True),
-    "ref_grid40": dict(T_mantle_0=2000.0, ice_eta0=1e15, shell_convection=True, tides=True, n_grid=40),
+    "run_episode1": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,  mantle='dry',tides=True, episode1=True),# first episode from Bland et al
+    "run_episode2": dict(T_mantle_0=1600.0, ice_eta0=1e14, shell_convection=True,  mantle='dry',tides=True, episode2=True),# second high eccentricity episode from Showman et al 1997
+    #"ref": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=True, tides=True),
+    #"ref_grid40": dict(T_mantle_0=2000.0, ice_eta0=1e14, shell_convection=True, tides=True, n_grid=40),
 }
 RUN = sys.argv[1] if len(sys.argv) > 1 else "ref"
 settings = RUNS[RUN]
