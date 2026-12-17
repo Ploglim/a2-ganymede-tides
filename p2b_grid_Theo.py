@@ -26,7 +26,7 @@ import re
 import sys
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import Normalize
+from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
 import numpy as np
@@ -177,18 +177,17 @@ if grid:
     x_edges = np.arange(len(etas) + 1) - 0.5
 
 
-def grid_panel(ax, values, cmap, norm, number_format):
-    """One grid panel: the values as colours and numbers, the runs that do not fit Ganymede pale, a black outline
-    around the runs that fit, and the reference choices as a star."""
+def grid_panel(ax, values, cmap, norm, pale=True):
+    """One grid panel: the values as colours (no numbers: the printed table has them), a black outline around the
+    runs that fit Ganymede, and the reference choices as a star. pale=True: the runs that do not fit are drawn pale
+    (not for a diverging colour map, where white already means "close to the reference")."""
     ax.pcolormesh(x, T0s, values, shading="nearest", cmap=cmap, norm=norm)
     for j in range(len(T0s)):
         for i in range(len(etas)):
-            rgb = np.array(plt.get_cmap(cmap)(norm(values[j, i]))[:3])
-            if not fits[j, i]:   # end state not Ganymede: pale cell (mixed 60 % with white)
+            if not fits[j, i] and pale:   # end state not Ganymede: pale cell (mixed 60 % with white)
                 ax.add_patch(Rectangle((x_edges[i], T_edges[j]), 1, T_edges[j + 1] - T_edges[j], lw=0,
                                        facecolor="white", alpha=0.6))
-                rgb = 0.4 * rgb + 0.6
-            else:   # outline: the sides of a fitting cell that border a non-fitting cell or the edge
+            elif fits[j, i]:   # outline: the sides of a fitting cell that border a non-fitting cell or the edge
                 for di, dj, xs, ys in [(-1, 0, [x_edges[i]] * 2, T_edges[j:j + 2]),
                                        (1, 0, [x_edges[i + 1]] * 2, T_edges[j:j + 2]),
                                        (0, -1, x_edges[i:i + 2], [T_edges[j]] * 2),
@@ -196,10 +195,6 @@ def grid_panel(ax, values, cmap, norm, number_format):
                     ii, jj = i + di, j + dj
                     if not (0 <= ii < len(etas) and 0 <= jj < len(T0s)) or not fits[jj, ii]:
                         ax.plot(xs, ys, "k-", lw=2, solid_capstyle="projecting")
-            # number in black or white, whichever reads better on the cell colour
-            light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.45
-            ax.text(i, T0s[j] + 45, number_format.format(values[j, i]), ha="center", va="bottom", fontsize=6.5,
-                    color="k" if light else "white")
     if (ETA_REF, T0_REF) in grid:
         ax.plot(etas.index(ETA_REF), T0_REF, "*", ms=11, mfc="none", mec="orange", mew=1.2)
     ax.set_xticks(x, [f"{eta:.0e}".replace("e+", "e") for eta in etas])
@@ -214,9 +209,8 @@ if grid:
     fig, ax2 = plt.subplots(figsize=(6.5, 3.3), layout="constrained")
     D = np.array([[grid[(eta, T0)]["D_shell"][-1] / 1e3 for eta in etas] for T0 in T0s])   # [km], rows: T0
     norm = Normalize(D.min(), D.max())
-    grid_panel(ax2, D, "viridis", norm, "{:.0f}")
-    fig.colorbar(plt.cm.ScalarMappable(norm, "viridis"), ax=ax2, label="today's ice shell (km) = numbers in the cells",
-                 pad=0.02)
+    grid_panel(ax2, D, "viridis", norm)
+    fig.colorbar(plt.cm.ScalarMappable(norm, "viridis"), ax=ax2, label="today's ice shell (km)", pad=0.02)
     for (eta, T0), run in grid.items():
         i = etas.index(eta)
         # history of the shell: filled circle = convects from early on (< 1 Gyr); half-filled = only later
@@ -251,21 +245,24 @@ if grid and "k2_real" in next(iter(grid.values())):
                        for T0 in T0s])
     im_sig = np.array([[(-grid[(eta, T0)]["k2_imag"][-1] + ref_run["k2_imag"][-1]) / SIGMA_IM_K2 for eta in etas]
                        for T0 in T0s])   # -Im(k2): positive = more dissipation than the reference
+    # Colour steps, the same for both panels: white = within 3 sigma of the reference (JUICE cannot tell them apart,
+    # DETECT threshold as in p2b_figures_Theo.py), then 3-10, 10-30 and > 30 sigma; blue = lower, red = higher
+    steps = [-30, -10, -3, 3, 10, 30]
+    cmap = ListedColormap(plt.cm.RdBu_r(np.linspace(0.05, 0.95, len(steps) + 1)))
+    norm = BoundaryNorm(steps, cmap.N, extend="both")
     fig, (ax3, ax4) = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained")
-    for ax, values, name in [(ax3, re_sig, "Re($k_2$)"), (ax4, im_sig, "−Im($k_2$)")]:
-        limit = np.abs(values).max()
-        norm = Normalize(-limit, limit)   # white = the reference, blue = lower, red = higher
-        grid_panel(ax, values, "RdBu_r", norm, "{:+.0f}")
-        fig.colorbar(plt.cm.ScalarMappable(norm, "RdBu_r"), ax=ax, pad=0.02,
-                     label=f"{name} − reference (JUICE σ) = numbers")
+    for ax, values in [(ax3, re_sig), (ax4, im_sig)]:
+        grid_panel(ax, values, cmap, norm, pale=False)
+    fig.colorbar(plt.cm.ScalarMappable(norm, cmap), ax=[ax3, ax4], pad=0.02, ticks=steps,
+                 label="run − reference (JUICE σ)")
     ax3.set_title("(a) Re($k_2$) today", loc="left")
     ax4.set_title("(b) −Im($k_2$) today", loc="left")
     ax4.set_ylabel("")
     ax4.tick_params(labelleft=False)
     for ax in (ax3, ax4):
         ax.tick_params(axis="x", labelsize=6)
-    fig.legend(handles=[Line2D([], [], color="k", lw=2, label="fits Ganymede (radius within 2σ, shell base in ice Ih)"),
-                        Patch(facecolor="0.85", label="does not fit (pale cells)"),
+    fig.legend(handles=[Line2D([], [], color="k", lw=2, label="inside: fits Ganymede (radius within 2σ, "
+                                                              "shell base in ice Ih)"),
                         Line2D([], [], ls="", marker="*", ms=9, mfc="none", mec="orange", label="reference")],
                loc="outside lower center", ncol=3, frameon=False, handlelength=1.5)
     plt.savefig("figures/p2bT_iii_grid_love.png", dpi=300)
