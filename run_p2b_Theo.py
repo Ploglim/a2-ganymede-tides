@@ -5,6 +5,7 @@ How to run (from the repository folder, with the environment active):
     python run_p2b_Theo.py all                                  # every run_* of the RUNS table
     python run_p2b_Theo.py all --max 2                          # at most 2 at the same time
     python run_p2b_Theo.py grid --max 2                         # every grid_* run (2b ii grid), then p2b_grid_Theo.py
+    python run_p2b_Theo.py gridtides --max 2                    # the same grid with tides (gridtides_* runs)
 
 Each run prints into results/log_<run>.txt (results/ is not in git). A run that fails does not stop the others.
 """
@@ -22,7 +23,7 @@ listed = subprocess.run([sys.executable, SCRIPT, "--list"], capture_output=True,
 ALL_RUNS = listed.stdout.split()
 
 parser = argparse.ArgumentParser(description="Run several p2b runs at once, then the figures.")
-parser.add_argument("runs", nargs="+", help="run names, 'all' (every run_*) or 'grid' (every grid_*)")
+parser.add_argument("runs", nargs="+", help="run names, 'all' (every run_*), 'grid' (every grid_*) or 'gridtides'")
 parser.add_argument("--max", type=int, default=max(1, (os.cpu_count() or 2) - 1),
                     help="runs at the same time (default: number of cores - 1)")
 parser.add_argument("--no-figures", action="store_true", help="do not run p2b_figures_Theo.py at the end")
@@ -32,6 +33,8 @@ if args.runs == ["all"]:
     runs = [r for r in ALL_RUNS if r.startswith("run_")]
 elif args.runs == ["grid"]:
     runs = [r for r in ALL_RUNS if r.startswith("grid_")]
+elif args.runs == ["gridtides"]:
+    runs = [r for r in ALL_RUNS if r.startswith("gridtides_")]
 else:
     runs = args.runs
 unknown = [r for r in runs if r not in ALL_RUNS]
@@ -60,5 +63,10 @@ with ThreadPoolExecutor(max_workers=args.max) as pool:
 failed = [run for run, code, _ in results if code != 0]
 print("all runs OK" if not failed else f"failed: {failed}")
 if not args.no_figures:   # grid runs: the 2b ii grid figure; other runs: the report figures
-    figure_script = "p2b_grid_Theo.py" if all(r.startswith("grid_") for r in runs) else "p2b_figures_Theo.py"
-    subprocess.run([sys.executable, figure_script], env=env)
+    if all(r.startswith("gridtides_") for r in runs):
+        figure_call = ["p2b_grid_Theo.py", "gridtides"]
+    elif all(r.startswith("grid_") for r in runs):
+        figure_call = ["p2b_grid_Theo.py"]
+    else:
+        figure_call = ["p2b_figures_Theo.py"]
+    subprocess.run([sys.executable] + figure_call, env=env)

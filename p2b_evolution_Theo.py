@@ -105,6 +105,9 @@ def grid_name(eta0, T0):
 for eta0 in GRID_ETA:
     for T0 in GRID_T0:
         RUNS[grid_name(eta0, T0)] = dict(T_mantle_0=T0, ice_eta0=eta0, shell_convection=True, mantle="dry")
+        # the same grid with tides (gridtides_*), ~2-3 min per run instead of ~0.5 min
+        RUNS["gridtides" + grid_name(eta0, T0)[4:]] = dict(T_mantle_0=T0, ice_eta0=eta0, shell_convection=True,
+                                                           mantle="dry", tides=True)
 
 if len(sys.argv) > 1 and sys.argv[1] == "--list":   # used by run_p2b_Theo.py: print the run names and stop
     print("\n".join(RUNS))
