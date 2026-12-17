@@ -1,4 +1,4 @@
-"""Part 2b ii: what controls the evolution. Two figures from the saved runs of p2b_evolution_Theo.py.
+"""Part 2b ii and iii: what controls the evolution and what today's k2 shows of it. Three figures from the saved runs of p2b_evolution_Theo.py.
 
 How to run (from the Code folder), after the runs:
     python run_p2b_Theo.py grid --max 2        the 35 grid_* runs (ice viscosity x mantle start, no tides), ~15 min
@@ -15,6 +15,8 @@ Figures (drawn at their print size: 6.5 in = the text width, fonts 6.5-7 pt)
         today's ice shell over the grid of ice viscosity at the melting point x initial mantle temperature
         (equal-width columns); black outline: the runs that fit Ganymede, the others pale;
         markers: when the shell started to convect (the history of the shell)
+    figures/p2bT_iii_grid_love.png (tidal grid only)
+        today's Re(k2) and -Im(k2) over the same grid, minus the reference, in JUICE 1-sigma errors
 Printed: the grid as a table (shell, ocean, radius in sigma, convection onset, flags) and the thinnest ocean today
 over all runs in the figure (Q4: does the ocean survive?).
 """
@@ -38,6 +40,8 @@ NO_TIDES = "run_ref"          # the same without tides
 ETA_REF, T0_REF = 1e14, 1600.0   # [Pa s], [K] the reference choices
 P_IH_MAX = 208.566e6          # [Pa] ice Ih-III-liquid triple point (IAPWS R14-08): no ice Ih at higher pressure
 GYR = 3.15576e16              # [s] 1 Gyr
+SIGMA_RE_K2 = 1.0e-4          # JUICE 1-sigma error of Re(k2) (Cappuccio et al. 2020)
+SIGMA_IM_K2 = 6.8e-5          # JUICE 1-sigma error of Im(k2) (Cappuccio et al. 2020)
 
 # Panel (a): the one-at-a-time runs (all with tides except NO_TIDES). Left out: the frozen start (artefact of the
 # lumped HP ice, radius -19 sigma) and the eccentricity episodes (history, part of 2b iii)
@@ -161,40 +165,60 @@ fig.legend(handles=[Patch(facecolor="0.45", edgecolor="0.25", label="end state f
 plt.savefig("figures/p2bT_ii_one_at_a_time.png", dpi=300)
 
 ####
-# Figure 2: grid of ice viscosity x initial mantle temperature, equal-width columns
+# Grid figures: ice viscosity x initial mantle temperature, equal-width columns
 ####
 
 if grid:
-    fig, ax2 = plt.subplots(figsize=(6.5, 3.3), layout="constrained")
     x = np.arange(len(etas))   # column index (equal widths: 1e15 and 1e16 would otherwise take a quarter of the panel)
-    D = np.array([[grid[(eta, T0)]["D_shell"][-1] / 1e3 if (eta, T0) in grid else np.nan for eta in etas]
-                  for T0 in T0s])   # [km], rows: T0, columns: eta0
     fits = np.array([[(eta, T0) in grid and not flag(grid[(eta, T0)]) for eta in etas] for T0 in T0s])
-    norm = Normalize(np.nanmin(D), np.nanmax(D))
-    mesh = ax2.pcolormesh(x, T0s, D, shading="nearest", cmap="viridis", norm=norm)
-    fig.colorbar(mesh, ax=ax2, label="today's ice shell (km) = numbers in the cells", pad=0.02)
-
     # Cell edges as pcolormesh with shading="nearest": halfway between the grid points
     T_mid = (np.array(T0s[1:]) + np.array(T0s[:-1])) / 2
     T_edges = np.concatenate([[2 * T0s[0] - T_mid[0]], T_mid, [2 * T0s[-1] - T_mid[-1]]])
     x_edges = np.arange(len(etas) + 1) - 0.5
+
+
+def grid_panel(ax, values, cmap, norm, number_format):
+    """One grid panel: the values as colours and numbers, the runs that do not fit Ganymede pale, a black outline
+    around the runs that fit, and the reference choices as a star."""
+    ax.pcolormesh(x, T0s, values, shading="nearest", cmap=cmap, norm=norm)
     for j in range(len(T0s)):
         for i in range(len(etas)):
-            if not fits[j, i]:   # end state not Ganymede: pale cell
-                ax2.add_patch(Rectangle((x_edges[i], T_edges[j]), 1, T_edges[j + 1] - T_edges[j], lw=0,
-                                        facecolor="white", alpha=0.6))
-                continue
-            # outline of the runs that fit: the sides of a fitting cell that border a non-fitting cell or the edge
-            for di, dj, xs, ys in [(-1, 0, [x_edges[i]] * 2, T_edges[j:j + 2]),
-                                   (1, 0, [x_edges[i + 1]] * 2, T_edges[j:j + 2]),
-                                   (0, -1, x_edges[i:i + 2], [T_edges[j]] * 2),
-                                   (0, 1, x_edges[i:i + 2], [T_edges[j + 1]] * 2)]:
-                ii, jj = i + di, j + dj
-                if not (0 <= ii < len(etas) and 0 <= jj < len(T0s)) or not fits[jj, ii]:
-                    ax2.plot(xs, ys, "k-", lw=2, solid_capstyle="projecting")
+            rgb = np.array(plt.get_cmap(cmap)(norm(values[j, i]))[:3])
+            if not fits[j, i]:   # end state not Ganymede: pale cell (mixed 60 % with white)
+                ax.add_patch(Rectangle((x_edges[i], T_edges[j]), 1, T_edges[j + 1] - T_edges[j], lw=0,
+                                       facecolor="white", alpha=0.6))
+                rgb = 0.4 * rgb + 0.6
+            else:   # outline: the sides of a fitting cell that border a non-fitting cell or the edge
+                for di, dj, xs, ys in [(-1, 0, [x_edges[i]] * 2, T_edges[j:j + 2]),
+                                       (1, 0, [x_edges[i + 1]] * 2, T_edges[j:j + 2]),
+                                       (0, -1, x_edges[i:i + 2], [T_edges[j]] * 2),
+                                       (0, 1, x_edges[i:i + 2], [T_edges[j + 1]] * 2)]:
+                    ii, jj = i + di, j + dj
+                    if not (0 <= ii < len(etas) and 0 <= jj < len(T0s)) or not fits[jj, ii]:
+                        ax.plot(xs, ys, "k-", lw=2, solid_capstyle="projecting")
+            # number in black or white, whichever reads better on the cell colour
+            light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.45
+            ax.text(i, T0s[j] + 45, number_format.format(values[j, i]), ha="center", va="bottom", fontsize=6.5,
+                    color="k" if light else "white")
+    if (ETA_REF, T0_REF) in grid:
+        ax.plot(etas.index(ETA_REF), T0_REF, "*", ms=11, mfc="none", mec="orange", mew=1.2)
+    ax.set_xticks(x, [f"{eta:.0e}".replace("e+", "e") for eta in etas])
+    ax.set(xlabel="ice viscosity at the melting point η₀ (Pa s)", ylabel="initial mantle temperature (K)")
 
+
+####
+# Figure 2: today's ice shell over the grid, with the convection history of the shell
+####
+
+if grid:
+    fig, ax2 = plt.subplots(figsize=(6.5, 3.3), layout="constrained")
+    D = np.array([[grid[(eta, T0)]["D_shell"][-1] / 1e3 for eta in etas] for T0 in T0s])   # [km], rows: T0
+    norm = Normalize(D.min(), D.max())
+    grid_panel(ax2, D, "viridis", norm, "{:.0f}")
+    fig.colorbar(plt.cm.ScalarMappable(norm, "viridis"), ax=ax2, label="today's ice shell (km) = numbers in the cells",
+                 pad=0.02)
     for (eta, T0), run in grid.items():
-        i, j = etas.index(eta), T0s.index(T0)
+        i = etas.index(eta)
         # history of the shell: filled circle = convects from early on (< 1 Gyr); half-filled = only later
         # (close to critical today); cross = only conducts
         if not convects_today(run):
@@ -203,17 +227,6 @@ if grid:
             ax2.plot(i, T0, "o", ms=4, mfc="k", mec="k")
         else:
             ax2.plot(i, T0, "o", ms=4, fillstyle="bottom", mfc="k", mfcalt="white", mec="k")
-        # number in black or white, whichever reads better on the cell (pale cells are mixed 60 % with white)
-        rgb = np.array(plt.cm.viridis(norm(D[j, i]))[:3])
-        if not fits[j, i]:
-            rgb = 0.4 * rgb + 0.6
-        light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.45
-        ax2.text(i, T0 + 45, f"{D[j, i]:.0f}", ha="center", va="bottom", fontsize=6.5,
-                 color="k" if light else "white")
-    if (ETA_REF, T0_REF) in grid:
-        ax2.plot(etas.index(ETA_REF), T0_REF, "*", ms=11, mfc="none", mec="orange", mew=1.2)
-    ax2.set_xticks(x, [f"{eta:.0e}".replace("e+", "e") for eta in etas])
-    ax2.set(xlabel="ice viscosity at the melting point η₀ (Pa s)", ylabel="initial mantle temperature (K)")
     if GRID == "grid":
         ax2.set_title("no tides", loc="right")
     fig.legend(handles=[
@@ -228,13 +241,43 @@ if grid:
     oceans += [run["D_ocean"][-1] for run in grid.values()]
     plt.savefig(f"figures/p2bT_ii_grid{'' if GRID == 'grid' else '_tides'}.png", dpi=300)
 
+####
+# Figure 3 (tidal grid only): today's Re(k2) and -Im(k2) over the grid, minus the reference, in JUICE 1-sigma errors.
+# Shows whether runs that all fit Ganymede can be told apart by JUICE
+####
+
+if grid and "k2_real" in next(iter(grid.values())):
+    re_sig = np.array([[(grid[(eta, T0)]["k2_real"][-1] - ref_run["k2_real"][-1]) / SIGMA_RE_K2 for eta in etas]
+                       for T0 in T0s])
+    im_sig = np.array([[(-grid[(eta, T0)]["k2_imag"][-1] + ref_run["k2_imag"][-1]) / SIGMA_IM_K2 for eta in etas]
+                       for T0 in T0s])   # -Im(k2): positive = more dissipation than the reference
+    fig, (ax3, ax4) = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained")
+    for ax, values, name in [(ax3, re_sig, "Re($k_2$)"), (ax4, im_sig, "−Im($k_2$)")]:
+        limit = np.abs(values).max()
+        norm = Normalize(-limit, limit)   # white = the reference, blue = lower, red = higher
+        grid_panel(ax, values, "RdBu_r", norm, "{:+.0f}")
+        fig.colorbar(plt.cm.ScalarMappable(norm, "RdBu_r"), ax=ax, pad=0.02,
+                     label=f"{name} − reference (JUICE σ) = numbers")
+    ax3.set_title("(a) Re($k_2$) today", loc="left")
+    ax4.set_title("(b) −Im($k_2$) today", loc="left")
+    ax4.set_ylabel("")
+    ax4.tick_params(labelleft=False)
+    for ax in (ax3, ax4):
+        ax.tick_params(axis="x", labelsize=6)
+    fig.legend(handles=[Line2D([], [], color="k", lw=2, label="fits Ganymede (radius within 2σ, shell base in ice Ih)"),
+                        Patch(facecolor="0.85", label="does not fit (pale cells)"),
+                        Line2D([], [], ls="", marker="*", ms=9, mfc="none", mec="orange", label="reference")],
+               loc="outside lower center", ncol=3, frameon=False, handlelength=1.5)
+    plt.savefig("figures/p2bT_iii_grid_love.png", dpi=300)
+
 # Q4: does the ocean survive in every run?
 oceans = np.array(oceans) / 1e3   # [km]
 print(f"\nOcean today: liquid in {np.sum(oceans > 0)} of {len(oceans)} runs in the figure, "
       f"thinnest {oceans.min():.0f} km (reference {ref_run['D_ocean'][-1] / 1e3:.0f} km)")
 
 # The grid as a table
-print(f"\n  {'eta0':>7s} {'T0':>6s}  {'shell':>7s} {'ocean':>7s} {'R':>7s}  convects from  flag")
+print(f"\n  {'eta0':>7s} {'T0':>6s}  {'shell':>7s} {'ocean':>7s} {'R':>7s}  convects from  "
+      f"{'Re k2':>6s} {'-Im k2':>6s} [σ vs ref]  flag")
 for eta in etas:
     for T0 in T0s:
         if (eta, T0) not in grid:
@@ -242,4 +285,7 @@ for eta in etas:
         run = grid[(eta, T0)]
         print(f"  {eta:7.0e} {T0:6.0f}  {run['D_shell'][-1] / 1e3:5.1f} km {run['D_ocean'][-1] / 1e3:5.1f} km "
               f"{sigma_radius(run):+5.1f} σ  "
-              f"{f'{convection_onset(run):5.2f} Gyr' if convects_today(run) else '  never  ':13s}  {flag(run)}")
+              f"{f'{convection_onset(run):5.2f} Gyr' if convects_today(run) else '  never  ':13s}  "
+              + (f"{(run['k2_real'][-1] - ref_run['k2_real'][-1]) / SIGMA_RE_K2:+6.0f} "
+                 f"{(ref_run['k2_imag'][-1] - run['k2_imag'][-1]) / SIGMA_IM_K2:+6.0f}            " if "k2_real" in run
+                 else " " * 26) + flag(run))
