@@ -220,5 +220,23 @@ print(f"Kamat et al. 2016:")
 print(f"Subsurface ocean: |k2|=0.36-0.57  |h2|=1.1-1.7")
 print(f"No subsurface ocean: |k2|=0.03-0.57  |h2|=0.05-1.7")
 
+# 1a ii: k2 and h2 range varying eta only in the realistic range of each material
+eta_ranges = {"Ice": np.logspace(13, 16, 50), "Rock mantle": np.logspace(19, 21, 50)}
+
+print("=== Love numbers with realistic eta (mu fixed) ===")
+for mat_name, mu, color in materials:
+    eta_range = eta_ranges[mat_name]
+    for rheo_name, rheology, linestyle in rheologies:
+        k2_list = []
+        h2_list = []
+        for viscosity in eta_range:
+            layer = [TidalLayer("homogeneous", thickness=R, density=rho_mean,
+                                viscosity=viscosity, shear_modulus=mu, rheology=rheology)]
+            t = TidalResponse(TidalInterior("homogeneous", layer), omega)
+            k2_list.append(abs(t.k2.item()))
+            h2_list.append(abs(t.h2.item()))
+
+        print(f"{mat_name} ({rheo_name}), eta = {eta_range[0]:.0e} - {eta_range[-1]:.0e} Pa s: "
+              f"|k2| = {min(k2_list):.3f} - {max(k2_list):.3f}   |h2| = {min(h2_list):.3f} - {max(h2_list):.3f}")
 
 plt.show()

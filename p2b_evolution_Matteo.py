@@ -41,7 +41,6 @@ from delftide.tidal import MatrixPropagatorIncompressible
 from delftide.utility import PlanetaryPlotter, SystemDiagnosticsExtractor
 from delftide.interior.materials.default_properties import ice_Ih_melting_temperature_HS04
 
-
 from ganymede import G, M, M_jup, MoI, R, R_jup, T_surf, a, n, sigma_MoI, sigma_R, e as E_TODAY  # E_TODAY = 0.0013 (Baland & Van Hoolst 2010)
 from p1b_model import fit_deep_radii, observables, ref, tidal_observables
 from p1b_model import sigma as JUICE_SIGMA   # JUICE expected 1-sigma errors of Re(k2), Re(h2), -Im(k2)
@@ -228,6 +227,17 @@ def T_melt_HP(P):
         T[m] = T_s * (1 - (1 - P[m] / p_s) / a_) ** (1 / b_)
     return T
 
+# imposing T melting so that Delftide can use it properly
+
+def T_melt_HP_property(P):
+    """T_melt_HP for DelfTIDE: a number for a scalar P (T_melt_HP always returns an array)."""
+    T = T_melt_HP(P)
+    return T if np.ndim(P) else float(T[0])
+
+
+hp_ice["melting_temperature"] = MaterialProperty(T_melt_HP_property)   # IAPWS liquidus: the HP base melts above it
+
+
 # Activation parameter l_a of the HP ices, for an Arrhenius law eta ~ exp[l_a (T_m/T - 1)].
 # Exact mapping from the lab law exp[(E* + P V*)/(R T)]: l_a = (E* + P V*) / (R T_m(P)).
 R_GAS = 8.314          # [J/mol/K] gas constant
@@ -317,6 +327,11 @@ mantle.thermal_model.allow_convection()
 hp = ConductiveLayer(n_grid=N_GRID, order=7, material=hp_ice)
 hp.thermal_model.set_initial_upper_boundary_radius(R_hp)
 hp.thermal_model.set_uniform_initial_temperature(T_base0)
+# HP-ice melting switched off: DelfTIDE cannot merge two oceans when the HP layer melts completely
+# hp_melt = copy.deepcopy(water_properties)
+# hp_melt["density"] = MaterialProperty.from_constant_value(p_geo["rho_ocean"])
+# hp_melt["melting_temperature"] = MaterialProperty(T_melt_HP_property)
+# hp.thermal_model.allow_melting(hp_melt)
 
 # Ocean: melting temperature depending on the liquidus; only its top moves
 ocean = IsothermalOceanLayer(melting_temperature=ice_Ih_melting_temperature_HS04,

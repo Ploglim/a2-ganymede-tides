@@ -189,6 +189,27 @@ Matteo's copy: p2b_evolution_Matteo.py (Théotime's original p2b_evolution.py un
   ref-ep2 0.9, hot-ep1 2.4, ref-hp_up 8.3. Almost all in Re(k2), which tracks today's shell (1 sigma ~ 0.17 km);
   h2 and -Im(k2) < 1 sigma among history runs. JUICE would see the shell thickness, not the path (degenerate).
 
+## HP-ice melting at its base: results of Matteo's runs (18 Dec)
+
+Matteo switched on `hp.thermal_model.allow_melting(hp_melt)` in every run (melt = water at rho_ocean, freezing on the
+IAPWS ice III/V/VI curve). New reference ice_eta0 = 1e14. What the 17 runs show:
+- A deep ocean forms under the HP ice at ~0.005 Gyr in every run with a warm mantle (1600-2000 K). Kimura,
+  "not homogeneous" and cold mantle never melt it (HP base max 282-287 K vs ~325 K liquidus).
+- 1600 K dry mantle (ref, hp_up/down, salty, elastic, ice viscosity runs): the deep ocean refreezes at 0.6-2.6 Gyr;
+  today's structure equals the run without HP melting (ref_itdes: shell 98.3 km, R 2631.4 km, +0.1 sigma).
+- Hot mantle (2000 K), wet mantle, both eccentricity episodes and the frozen start: the whole HP layer melts in
+  0.2-0.5 Gyr (HP thickness -> 0, deep ocean ~495 km with 1110 kg/m3 water). DelfTIDE cannot merge the two oceans or
+  remove a zero-thickness layer: these runs stop or crash (negative radii in get_mass, or NaN). Their npz files on disk
+  are from the earlier batch. Test with deep water at 1280 kg/m3 (hot mantle): still stalls at 0.27 Gyr.
+  Energy check: melting all the HP ice needs ~1e28 J, i.e. ~1.6e12 W over 0.2 Gyr, comparable with the early
+  radiogenic power (~2.2e12 W). So complete melting is energetically plausible; the crash is a model limitation.
+- Post-processing bugs with two oceans (Matteo's copy still has them, fixes in edits/p2b_evolution_Matteo_hp_melting_TESTED.py):
+  oceans[0] is the deep ocean (wrong shell "758 km", "ocean froze at 0.00 Gyr"); the HP ice above the deep ocean is
+  labelled "ice Ih" because its top rises above R_hp (lighter water); the deep ocean appears as "ocean";
+  events "convection starts/stops" are really "deep ocean forms/freezes".
+- Proposed: HP melting as a per-run setting (hp_melting=True) used only where the HP layer survives; for the other
+  runs state in the report that the HP layer would melt completely and the oceans would merge.
+
 ## Open questions
 - HP ice can melt only at its BASE in DelfTIDE (allow_melting checks the layer base and inserts an ocean below it), never from the top.
   Check 5 in today's runs: HP base reaches 386-467 K in the first 0.05-0.1 Gyr vs ice VI melting ~325 K -> it should melt at the base early on;
