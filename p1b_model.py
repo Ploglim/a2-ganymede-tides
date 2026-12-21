@@ -128,7 +128,8 @@ if __name__ == "__main__":
     colors = {1: "tab:blue", 3.5: "tab:red", 10: "black"}  # their colours per ice rigidity [GPa]
     styles = {1e14: "-.", 1e17: "-"}                       # their line styles per ductile-ice viscosity
 
-    fig, (ax_h, ax_k) = plt.subplots(1, 2, figsize=(11, 4.5))
+    plt.rcParams.update({"font.size": 8, "legend.fontsize": 7, "lines.linewidth": 1.3, "lines.markersize": 4})
+    fig, (ax_h, ax_k) = plt.subplots(1, 2, figsize=(6.5, 3.3), layout="constrained")  # print size
     print("\nvalidation against Jara-Orue & Vermeersen (2016), max |ours - theirs| at their points:")
     for mu in [1, 3.5, 10]:
         for eta in [1e14, 1e17]:
@@ -140,23 +141,23 @@ if __name__ == "__main__":
                 tides = TidalResponse(build_interior(p), n)
                 h2_ours.append(abs(complex(tides.h2)))  # they plot the magnitude of the complex Love numbers
                 k2_ours.append(abs(complex(tides.k2)))
-            ax_h.plot(shells / 1e3, h2_ours, color=colors[mu], ls=styles[eta], label=f"{mu:g} GPa, {eta:.0e} Pa s")
+            ax_h.plot(shells / 1e3, h2_ours, color=colors[mu], ls=styles[eta], label=f"{mu:g} GPa, $10^{{{np.log10(eta):.0f}}}$ Pa s")
             ax_k.plot(shells / 1e3, k2_ours, color=colors[mu], ls=styles[eta])
 
             # their digitised points for the same case, and the largest difference with our curve there
             sel = (jo["mu_ice_GPa"] == mu) & (jo["eta_ductile"] == eta)
             ax_h.plot(jo["shell_km"][sel], jo["h2"][sel], "o", color=colors[mu], mfc="none")
             ax_k.plot(jo["shell_km"][sel], jo["k2"][sel], "o", color=colors[mu], mfc="none")
-            dh2 = np.max(np.abs(np.interp(jo["shell_km"][sel], shells / 1e3, h2_ours) - jo["h2"][sel]))
-            dk2 = np.max(np.abs(np.interp(jo["shell_km"][sel], shells / 1e3, k2_ours) - jo["k2"][sel]))
-            print(f"  {mu:4g} GPa, {eta:.0e} Pa s:  h2 {dh2:.4f}   k2 {dk2:.4f}")
+            dh2 = np.interp(jo["shell_km"][sel], shells / 1e3, h2_ours) - jo["h2"][sel]
+            dk2 = np.interp(jo["shell_km"][sel], shells / 1e3, k2_ours) - jo["k2"][sel]
+            print(f"  {mu:4g} GPa, {eta:.0e} Pa s:  ours - theirs, min .. max:  "
+                  f"h2 {dh2.min():+.4f} .. {dh2.max():+.4f}   k2 {dk2.min():+.4f} .. {dk2.max():+.4f}")
     print("  reading uncertainty of their figures: about 0.005 (h2) and 0.002 (k2)")
 
-    ax_h.set(xlabel="ice shell thickness [km]", ylabel="|h2|")
-    ax_k.set(xlabel="ice shell thickness [km]", ylabel="|k2|")
-    ax_h.legend(title="lines: this work; circles: J-O (2016)", fontsize=8, title_fontsize=8)
-    plt.tight_layout()
-    fig.savefig("figures/p1b_validation_jaraorue.png", dpi=200)
+    ax_h.set(xlabel="ice-shell thickness (km)", ylabel="|$h_2$|")
+    ax_k.set(xlabel="ice-shell thickness (km)", ylabel="|$k_2$|")
+    fig.legend(loc="outside lower center", ncol=3, frameon=False)  # lines: this work, circles: J-O (2016)
+    fig.savefig("figures/p1b_validation_jaraorue.png", dpi=300)
     plt.show()
 
 # expected errors from JUICE errors (at 1 sigma)

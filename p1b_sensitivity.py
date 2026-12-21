@@ -63,19 +63,39 @@ for name, d in changes_from_ref.items():
 
 
 # Tornado figure: one bar per parameter, from its smallest to its largest change over the sweep
-# (min/max over all swept values, not the values at the two range ends), in units of sigma.
-# Same order in all panels: from the surface down, as in the parameters dict.
-order = list(changes_from_ref)[::-1]  # reversed: barh draws the first entry at the bottom
-fig, axes = plt.subplots(1, 3, figsize=(15, 4.5), sharey=True)
+# (min/max over all swept values, not the values at the two range ends), in units of the JUICE 1-sigma error.
+# Same order in all panels: from the surface down. Drawn at print size (6.5 in = text width of the report).
+DETECT_SIGMA = 3.0   # a difference counts as visible to JUICE above 3 sigma (same as in Part 2b)
+plt.rcParams.update({"font.size": 8, "axes.titlesize": 8})
+labels = {"ice shell thickness 30-150 km": "shell thickness, 30–150 km",
+          "ice rigidity 1-10 GPa": "ice rigidity, 1–10 GPa",
+          "ductile-ice viscosity 1e13-1e17": "ductile-ice viscosity, $10^{13}$–$10^{17}$ Pa s",
+          "ice density 900-1000": "ice density, 900–1000 kg m$^{-3}$",
+          "ocean density 1000-1200": "ocean density, 1000–1200 kg m$^{-3}$",
+          "ocean thickness 184-334 km": "ocean thickness, 184–334 km",
+          "HP-ice viscosity 1e12-1e17": "HP-ice viscosity, $10^{12}$–$10^{17}$ Pa s",
+          "mantle rigidity 40-100 GPa": "mantle rigidity, 40–100 GPa",
+          "mantle density 3100-3400": "mantle density, 3100–3400 kg m$^{-3}$",
+          "core density 5150-8000": "core density, 5150–8000 kg m$^{-3}$"}   # the A1 structure is only in the table
+order = list(labels)[::-1]  # reversed: barh draws the first entry at the bottom
+titles = {"Re(k2)": "(a) Re($k_2$)", "Re(h2)": "(b) Re($h_2$)", "-Im(k2)": "(c) −Im($k_2$)"}
+
+fig, axes = plt.subplots(1, 3, figsize=(6.5, 2.7), sharey=True, layout="constrained")
 for j, (ax, obs) in enumerate(zip(axes, observables)):
     lo = np.array([changes_from_ref[name][:, j].min() for name in order]) / sigma[obs]
     hi = np.array([changes_from_ref[name][:, j].max() for name in order]) / sigma[obs]
-    ax.barh(order, hi - lo, left=lo, color="tab:blue")
-    ax.axvspan(-1, 1, color="0.85", zorder=0)
-    ax.axvline(0, color="black", lw=0.8)
-    ax.set_xscale("symlog", linthresh=1)
-    ax.set(title=f"{obs}  (reference {reference[obs]:.4f})",
-           xlabel=f"min/max change over sweep [units of sigma = {sigma[obs]:.2g}]")
-plt.tight_layout()
-fig.savefig("figures/p1b_sensitivity_tornado.png", dpi=200)
+    ax.axvspan(-DETECT_SIGMA, DETECT_SIGMA, color="0.9", lw=0, zorder=0)
+    ax.barh([labels[name] for name in order], hi - lo, left=lo, height=0.65, color="#257de0")
+    ax.axvline(0, color="#333333", lw=0.8)
+    # linear within +-1 sigma, logarithmic outside
+    ax.set_xscale("symlog", linthresh=1, linscale=1 if obs == "Re(h2)" else 0.5)
+    ax.set_xlim((-10, 10) if obs == "Re(h2)" else (-700, 700))
+    ticks = [-10, -1, 0, 1, 10] if obs == "Re(h2)" else [-100, -10, -1, 0, 1, 10, 100]
+    ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    ax.minorticks_off()
+    ax.tick_params(axis="y", labelsize=7)
+    ax.tick_params(axis="x", labelsize=6.5)
+    ax.set_title(titles[obs], loc="left")
+axes[1].set_xlabel("change from the reference model / JUICE 1σ error")   # middle panel = centre of the three
+fig.savefig("figures/p1b_sensitivity_tornado.png", dpi=300)
 plt.show()
