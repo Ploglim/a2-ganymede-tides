@@ -55,7 +55,14 @@ BETA = 2.0                                       # empirical exponent, range 1.5
 f_rock = (1 - V_ROCK / PHI_CPL) ** BETA          # stiffening factor (< 1), V_ROCK = rock volume fraction
 mixture["viscosity"] = ArrheniusViscosity(eta0=1e14 / f_rock, l_a=25, T0=273.0, eta_max=1e30)
 print(f"f_rock = {f_rock:.3f}: the mixture is {1 / f_rock:.1f} times more viscous than pure ice")
-mixture["elastic_shear_modulus"] = MaterialProperty.from_constant_value(3.3e9)   # = mu_ice
+# shear modulus of the ice-rock mixture: Hashin-Shtrikman lower bound (ice matrix, stiff rock inclusions)
+MU_ICE, K_ICE = 3.3e9, 8.9e9        # ice Ih shear and bulk modulus [Pa]
+MU_ROCK = 38e9                      # hydrated rock (antigorite) shear modulus [Pa]
+phi_ice = 1 - V_ROCK                # ice volume fraction
+mu_mix = MU_ICE + V_ROCK / (1 / (MU_ROCK - MU_ICE)
+                            + 6 * (K_ICE + 2 * MU_ICE) * phi_ice / (5 * MU_ICE * (3 * K_ICE + 4 * MU_ICE)))
+mixture["elastic_shear_modulus"] = MaterialProperty.from_constant_value(mu_mix)
+print(f"mu_mix = {mu_mix / 1e9:.2f} GPa ({mu_mix / MU_ICE:.1f} x ice)")
 mixture["complex_shear_modulus"] = MaxwellRheology()
 
 
@@ -171,7 +178,7 @@ def summary(name, ev, integ):
     print(f"surface heat flux {q * 1e3:.2f} mW/m2: heat out / heat produced = {q * 4 * np.pi * R**2 / P_in:.2f}")
 N_TAU = 5  # run length in conduction times R^2/kappa
 
-n_grid=[40,80]
+n_grid=[20,40]
 
 results = {}  
 
@@ -228,6 +235,62 @@ fig_map1, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="li
 plt.savefig("figures/p2a_verification_map1.png", dpi=200)
 
 
+n_grid=[160,80]
+
+results = {}  
+
+for grid in n_grid:
+    results[grid] = integrate(build_system(constant_material, grid,T_init=T_REF, scheme="finite_volume"), N_TAU*tau)
+
+
+
+#  Comparison
+q_an = H_ref * R / 3                                         # analytical surface flux [W/m2]
+t_plot = np.array([0.01, 0.03, 0.1, 0.3, 1.0, N_TAU]) * tau  # times to show [s]
+
+print(f"\nk = {k_ref:.2f} W/m/K, c_p = {cp_ref:.0f} J/kg/K, kappa = {kappa_ref:.2e} m2/s")
+print(f"R^2/kappa = {tau / GYR:.0f} Gyr = {tau / (4.5 * GYR):.0f} x 4.5 Gyr")
+
+
+fig_volume, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
+for grid, integ in results.items():
+    # temperature profiles at the times of t_plot, shape (len(t_plot), 400)
+    diag = extract(integ, t_plot)
+    r_num, T_num = diag.interior.radius, diag.interior.temperature
+
+    # error of the final profile, against the formula on the same radii
+    T_an = T_surf + H_ref / (6 * k_ref) * (R**2 - r_num[-1]**2)   
+    T_an_centre = T_an[0]                                        
+    error = np.abs(T_num[-1] - T_an)                             
+
+    # surface flux as the solver computes it, in the final state
+    last = integ.ode_results[-1]
+    layer = last.planetary_system.bodies[0].interior_model.layers[0]
+    q_num = layer.thermal_model.compute_top_flux(last.t[-1], last.y[:, -1])
+
+    print(f"n_grid = {grid}: T_centre (analytical) = {T_an_centre:.2f} K, T_centre (numerical) = {T_num[-1, 0]:.2f} K, max |T_num - T_an| = {error.max():.2e} K, "
+          f"surface flux = {q_num * 1e3:.4f} mW/m2 (relative error {abs(q_num - q_an) / q_an:.1e})")
+
+    if grid == n_grid[0]:  
+        for j, t in enumerate(t_plot):
+            ax1.plot(T_num[j],r_num[j] / 1e3,  color=plt.cm.viridis(j / (len(t_plot) - 1)),
+                     label=f"t = {t / tau:g} R²/κ")
+    ax2.plot(error,r_num[-1] / 1e3,  label=f"n_grid = {grid}")
+
+ax1.plot(T_an, r_num[-1] / 1e3, "k--", label="analytical steady state")
+ax1.set(ylabel="radius (km)", xlabel="temperature (K)",
+        title=f"Approach to steady state (n_grid = {n_grid[0]})")
+ax1.legend(fontsize=8)
+ax2.set(ylabel="radius (km)", xlabel="|T_num − T_an| (K)", title=f"Error at t = {N_TAU} R²/κ")
+ax2.legend()
+plt.tight_layout()
+plt.savefig("figures/p2a_verification.png", dpi=200)
+
+t_map_ver = np.linspace(0, N_TAU * tau, 181)           # many times for a smooth map
+evolution = extract(results[80], t_map_ver)
+fig_map1, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
+plt.savefig("figures/p2a_verification_map1.png", dpi=200)
+
 
 
 # ------Part 2a(ii)------ 
@@ -235,11 +298,11 @@ plt.savefig("figures/p2a_verification_map1.png", dpi=200)
 t_map = np.linspace(0, 4.5*GYR, 181)              # output times for all the 2a(ii) runs
 
 # with T_ini=T_Ref without tidal coupling
-integ_T_REF = integrate(build_system(mixture, n_grid=40, T_init=T_REF), 4.5*GYR)
+integ_T_REF = integrate(build_system(mixture, n_grid=80, T_init=T_REF), 4.5*GYR)
 evolution_T_REF = extract(integ_T_REF, t_map)
 
 # with T_ini from Bennacer et al. (2025) profile and without tidal coupling
-integ_T_prof = integrate(build_system(mixture, n_grid=40), 4.5*GYR)
+integ_T_prof = integrate(build_system(mixture, n_grid=80), 4.5*GYR)
 evolution_T_prof = extract(integ_T_prof, t_map)
 # comparing for different grid to study the stability of the solution
 fig_grid, axes_grid = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
@@ -264,7 +327,7 @@ plt.tight_layout()
 plt.savefig("figures/p2a_grid_convergence.png", dpi=200)
 
 # with T_ini from Bennacer et al. (2025) profile and with tidal heating coupling to Jupiter
-integ_tidal = integrate(build_system(mixture, n_grid=40, tidal_coupling=True), 4.5*GYR,
+integ_tidal = integrate(build_system(mixture, n_grid=80, tidal_coupling=True), 4.5*GYR,
                         rtol=1e-4, max_step=0.05 * GYR)
 evolution_tidal = extract(integ_tidal, t_map)
 
@@ -317,24 +380,24 @@ T, eta, r = evolution_tidal.interior.temperature, evolution_tidal.interior.visco
 radii = [0.1, 0.5, 0.9]                                    # fractions of R
 idx = [np.abs(r[0] / R - x).argmin() for x in radii]       # closest grid column to each
 
-fig_fb, axes = plt.subplots(4, 1, figsize=(8, 10), sharex=True)
+fig_fb, axes = plt.subplots(3, 1, figsize=(8, 10), sharex=True)
 for i, x in zip(idx, radii):
-    axes[0].plot(t, T[:, i], label=f"r = {x:g} R")
-    axes[1].semilogy(t, eta[:, i], label=f"r = {x:g} R")
-axes[0].axhline(273.15, color="0.5", ls=":", label="ice melting")
-axes[0].set(ylabel="T (K)")
-axes[1].axhline(mu_ice / n, color="0.5", ls=":", label="η = μ/ω")      # Maxwell time = tidal period
-axes[1].set(ylabel="viscosity (Pa s)")
-axes[2].semilogy(t, evolution_tidal.tidal.total_heating, "C1", label="tidal")
-axes[2].semilogy(t, evolution_tidal.interior.total_radiogenic_heating, "k", label="radiogenic")
-axes[2].semilogy(t, evolution_tidal.tidal.total_heating + evolution_tidal.interior.total_radiogenic_heating, "C2--", label="total")
-axes[2].set(ylabel="heating (W)")
-axes[3].semilogy(t, -evolution_tidal.tidal.k2_imag, "C3", label="−Im(k2)")
-ax_re = axes[3].twinx()                                    # second y-axis for Re(k2)
+#    axes[0].plot(t, T[:, i], label=f"r = {x:g} R")
+    axes[0].semilogy(t, eta[:, i], label=f"r = {x:g} R")
+#axes[0].axhline(273.15, color="0.5", ls=":", label="ice melting")
+#axes[0].set(ylabel="T (K)")
+axes[0].axhline(mu_mix / n, color="0.5", ls=":", label="η = μ/ω")      # Maxwell time = tidal period
+axes[0].set(ylabel="viscosity (Pa s)")
+axes[1].semilogy(t, evolution_tidal.tidal.total_heating, "C1", label="tidal")
+axes[1].semilogy(t, evolution_tidal.interior.total_radiogenic_heating, "k", label="radiogenic")
+axes[1].semilogy(t, evolution_tidal.tidal.total_heating + evolution_tidal.interior.total_radiogenic_heating, "C2--", label="total")
+axes[1].set(ylabel="heating (W)")
+axes[2].semilogy(t, -evolution_tidal.tidal.k2_imag, "C3", label="−Im(k2)")
+ax_re = axes[2].twinx()                                    # second y-axis for Re(k2)
 ax_re.plot(t, evolution_tidal.tidal.k2_real, "C0--", label="Re(k2)")
 ax_re.set_ylabel("Re(k2)", color="C0")
-axes[3].set(ylabel="−Im(k2)", xlabel="time (Gyr)")
-for ax in axes[:3]:
+axes[2].set(ylabel="−Im(k2)", xlabel="time (Gyr)")
+for ax in axes[:2]:
     ax.legend(fontsize=8)
 plt.tight_layout()
 plt.savefig("figures/p2a_tidal_feedback.png", dpi=200)
@@ -346,7 +409,7 @@ for k_rock in [0.5, 1.2, 2, 2.4, 5.0]:                       # [W/m/K]; 2.4 = Ba
     rock_k = copy.deepcopy(rock)
     rock_k["thermal_conductivity"] = MaterialProperty.from_constant_value(k_rock)
     mix = make_mixture_material(rock_k, ice, water, W_ROCK)
-    integ_k = integrate(build_system(mix, 40, T_init=T_REF), 4.5*GYR)
+    integ_k = integrate(build_system(mix, 80, T_init=T_REF), 4.5*GYR)
     evolution_k = extract(integ_k, t_map)
     T = evolution_k.interior.temperature
     r = evolution_k.interior.radius
