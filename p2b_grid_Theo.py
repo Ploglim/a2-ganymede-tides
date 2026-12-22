@@ -268,6 +268,56 @@ if grid and "k2_real" in next(iter(grid.values())):
                loc="outside lower center", frameon=False, handlelength=1.5)
     plt.savefig("figures/p2bT_iii_grid_love.png", dpi=300)
 
+####
+# Figure 4 (tidal grid only): report figure, the three grids side by side with one legend underneath
+####
+
+if grid and "k2_real" in next(iter(grid.values())):
+    fig, axes = plt.subplots(1, 3, figsize=(6.5, 2.55), sharey=True, layout="constrained")
+    limit_re, limit_im = np.abs(re_sig).max(), np.abs(im_sig).max()
+    panels = [(D, "viridis", Normalize(D.min(), D.max()), "{:.0f}", "(a) ice shell today (km)"),
+              (re_sig, "RdBu_r", Normalize(-limit_re, limit_re), "{:+.0f}", "(b) Re($k_2$) − ref. (JUICE σ)"),
+              (im_sig, "RdBu_r", Normalize(-limit_im, limit_im), "{:+.0f}", "(c) −Im($k_2$) − ref. (JUICE σ)")]
+    rows = np.arange(len(T0s))   # row index: equal heights, so the numbers fit (T0 steps are 150 and 200 K)
+    i_ref, j_ref = etas.index(ETA_REF), T0s.index(T0_REF)
+    for ax, (values, cmap, norm, number, title) in zip(axes, panels):
+        ax.pcolormesh(x, rows, values, shading="nearest", cmap=cmap, norm=norm)
+        for j in rows:
+            for i in x:
+                # the value, in black or white, whichever reads better on the cell colour
+                rgb = np.array(plt.get_cmap(cmap)(norm(values[j, i]))[:3])
+                color = "k" if 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.45 else "white"
+                text = "ref" if ax is not axes[0] and (i, j) == (i_ref, j_ref) else number.format(values[j, i])
+                ax.text(i, j + (0.17 if ax is axes[0] else 0), text, ha="center", va="center", fontsize=6.5, color=color)
+                if ax is axes[0]:   # history of the shell, under the value
+                    run = grid[(etas[i], T0s[j])]
+                    if not convects_today(run):
+                        ax.plot(i, j - 0.24, "x", ms=3, color=color, mew=0.9)
+                    else:
+                        early = convection_onset(run) < 1.0
+                        ax.plot(i, j - 0.24, "o", ms=3, mec=color, mew=0.7, mfc=color if early else "none")
+                if fits[j, i]:   # black outline around the runs that fit Ganymede
+                    for di, dj, xs, ys in [(-1, 0, [i - 0.5] * 2, [j - 0.5, j + 0.5]), (1, 0, [i + 0.5] * 2, [j - 0.5, j + 0.5]),
+                                           (0, -1, [i - 0.5, i + 0.5], [j - 0.5] * 2), (0, 1, [i - 0.5, i + 0.5], [j + 0.5] * 2)]:
+                        ii, jj = i + di, j + dj
+                        if not (0 <= ii < len(etas) and 0 <= jj < len(T0s)) or not fits[jj, ii]:
+                            ax.plot(xs, ys, "k-", lw=2, solid_capstyle="projecting", clip_on=False)
+        ax.add_patch(plt.Rectangle((i_ref - 0.44, j_ref - 0.44), 0.88, 0.88, fill=False, ec="orange", lw=1.3))   # reference
+        ax.set_title(title, loc="left", fontsize=7.5)
+        ax.set_xticks(x, [f"{eta:.0e}".replace("e+", "e") for eta in etas])
+        ax.set_yticks(rows, [f"{T0:.0f}" for T0 in T0s])
+        ax.tick_params(axis="x", labelsize=6)
+    axes[0].set_ylabel("initial mantle temperature (K)")
+    axes[1].set_xlabel("ice viscosity at the melting point η₀ (Pa s)")
+    fig.legend(handles=[
+        Line2D([], [], color="k", lw=2, label="fits Ganymede"),
+        Line2D([], [], ls="", marker="s", ms=6, mfc="none", mec="orange", mew=1.3, label="reference"),
+        Line2D([], [], ls="", marker="o", ms=3, color="k", label="shell convects since < 1 Gyr"),
+        Line2D([], [], ls="", marker="o", ms=3, mfc="none", mec="k", mew=0.7, label="only since > 1 Gyr"),
+        Line2D([], [], ls="", marker="x", ms=3, color="k", mew=0.9, label="only conducts")],
+        loc="outside lower center", ncol=5, frameon=False, handlelength=1.2, columnspacing=1.2, fontsize=6.5)
+    plt.savefig("figures/p2bT_grid_combined.png", dpi=300)
+
 # Q4: does the ocean survive in every run?
 oceans = np.array(oceans) / 1e3   # [km]
 print(f"\nOcean today: liquid in {np.sum(oceans > 0)} of {len(oceans)} runs in the figure, "

@@ -23,7 +23,11 @@ scratch/
 Thumbs.db
 desktop.ini
 
-# Personal planning diagrams, not part of the hand-in
-docs/p1b_code_structure.png
+# Quick-look figures of single 2b runs
+figures/p2bT_*_temperature.png
+figures/p2bT_*_shell.png
+figures/p2bT_*_structure.png
+figures/p2bT_*_heat_budget.png
+figures/p2bT_*_k2.png
 
 /delftide

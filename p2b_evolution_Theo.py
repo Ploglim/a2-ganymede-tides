@@ -21,8 +21,8 @@ Output of each run
     figures/p2bT_<run>_temperature.png, _shell.png, _structure.png, _heat_budget.png (and _k2.png with tides)
     results/p2bT_<run>.npz: everything p2b_figures.py needs for the report figures (results/ is not in git)
 
-Why the model looks the way it does (HP ice with Nu = 100, constant HP-ice viscosity, elastic mantle for tides,
-hot mantle start, the t = 0 workaround): see docs/p2b_notes.md, development log.
+The HP ice has a constant Nu = 100 because DelfTIDE's convection needs a cold lid, which a layer below an ocean
+doesn't have. Layers that already convect at t = 0 are switched on by hand before the integration (section 7).
 """
 import copy
 import os
