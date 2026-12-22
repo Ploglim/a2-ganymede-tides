@@ -7,13 +7,13 @@ How to run (from the Code folder), after the runs:
     python p2b_grid_Theo.py                    grid figure without tides
 The one-at-a-time runs (run_*) come from: python run_p2b_Theo.py all
 
-Figures (drawn at their print size: 6.5 in = the text width, fonts 6.5-7 pt)
+Figures (drawn at their print size: 6.5 in = the text width, fonts 7-8 pt)
     figures/p2bT_ii_one_at_a_time.png
         today's ice shell minus the reference (run_ref_itdes) for each one-at-a-time run, largest change on top;
         white hatched: end state not Ganymede (radius > 2 sigma or shell base beyond ice Ih), the reason on the right
     figures/p2bT_ii_grid_tides.png (tidal grid) or p2bT_ii_grid.png (no-tide grid)
         today's ice shell over the grid of ice viscosity at the melting point x initial mantle temperature
-        (equal-width columns); black outline: the runs that fit Ganymede, the others pale;
+        (equal-width columns); black outline: the runs that fit Ganymede;
         markers: when the shell started to convect (the history of the shell)
     figures/p2bT_iii_grid_love.png (tidal grid only)
         today's Re(k2) and -Im(k2) over the same grid, minus the reference, in JUICE 1-sigma errors
@@ -25,10 +25,11 @@ import os
 import re
 import sys
 
+from matplotlib import patheffects
 import matplotlib.pyplot as plt
-from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize
+from matplotlib.colors import Normalize
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch, Rectangle
+from matplotlib.patches import Patch
 import numpy as np
 
 from ganymede import G, M, R, sigma_R   # observed mass, radius and its 1-sigma error (ganymede.py)
@@ -55,7 +56,7 @@ ONE_AT_A_TIME = {
     "run_salty_ocean": "salty ocean 1200 kg/m³",
     NO_TIDES: "no tides",
 }
-plt.rcParams.update({"font.size": 7, "legend.fontsize": 6.5})   # sizes as printed: the figure is 6.5 in wide
+plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "legend.fontsize": 7})   # sizes as printed (6.5 in wide), as p2b_figures_Theo.py
 
 
 def load(name):
@@ -150,9 +151,9 @@ for yi, (label, dD, note) in zip(y, bars):
     # grey: end state fits Ganymede; white hatched: it does not
     ax1.barh(yi, dD, color="0.45" if not note else "white", edgecolor="0.25", hatch="//" if note else None)
     ax1.text(dD + (1.0 if dD >= 0 else -1.0), yi, f"{dD:+.1f}", va="center", ha="left" if dD >= 0 else "right",
-             fontsize=6.5)
+             fontsize=7)
     if note:   # why the end state is not Ganymede: right of the axes, as in p2bT_iii_today
-        ax1.text(1.02, yi, note, transform=ax1.get_yaxis_transform(), va="center", fontsize=6.5)
+        ax1.text(1.02, yi, note, transform=ax1.get_yaxis_transform(), va="center", fontsize=7)
 ax1.axvline(0, color="k", lw=0.8)
 ax1.set_yticks(y, [bar[0] for bar in bars])
 span = max(abs(bar[1]) for bar in bars)
@@ -177,17 +178,14 @@ if grid:
     x_edges = np.arange(len(etas) + 1) - 0.5
 
 
-def grid_panel(ax, values, cmap, norm, pale=True):
-    """One grid panel: the values as colours (no numbers: the printed table has them), a black outline around the
-    runs that fit Ganymede, and the reference choices as a star. pale=True: the runs that do not fit are drawn pale
-    (not for a diverging colour map, where white already means "close to the reference")."""
+def grid_panel(ax, values, cmap, norm, number_format=None):
+    """One grid panel: the values as colours, a black outline around the runs that fit Ganymede, and the reference
+    choices as a star. With number_format, each cell also gets its value, centred in the cell (the reference cell
+    gets "ref" instead of the star, which would cover the number)."""
     ax.pcolormesh(x, T0s, values, shading="nearest", cmap=cmap, norm=norm)
     for j in range(len(T0s)):
         for i in range(len(etas)):
-            if not fits[j, i] and pale:   # end state not Ganymede: pale cell (mixed 60 % with white)
-                ax.add_patch(Rectangle((x_edges[i], T_edges[j]), 1, T_edges[j + 1] - T_edges[j], lw=0,
-                                       facecolor="white", alpha=0.6))
-            elif fits[j, i]:   # outline: the sides of a fitting cell that border a non-fitting cell or the edge
+            if fits[j, i]:   # outline: the sides of a fitting cell that border a non-fitting cell or the edge
                 for di, dj, xs, ys in [(-1, 0, [x_edges[i]] * 2, T_edges[j:j + 2]),
                                        (1, 0, [x_edges[i + 1]] * 2, T_edges[j:j + 2]),
                                        (0, -1, x_edges[i:i + 2], [T_edges[j]] * 2),
@@ -195,7 +193,15 @@ def grid_panel(ax, values, cmap, norm, pale=True):
                     ii, jj = i + di, j + dj
                     if not (0 <= ii < len(etas) and 0 <= jj < len(T0s)) or not fits[jj, ii]:
                         ax.plot(xs, ys, "k-", lw=2, solid_capstyle="projecting")
-    if (ETA_REF, T0_REF) in grid:
+            if number_format:
+                # centred in the cell (the cells are not all equally tall: T0 steps of 150 and 200 K), in black or
+                # white, whichever reads better on the cell colour
+                rgb = np.array(plt.get_cmap(cmap)(norm(values[j, i]))[:3])
+                light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.45
+                is_ref = (etas[i], T0s[j]) == (ETA_REF, T0_REF)
+                ax.text(i, (T_edges[j] + T_edges[j + 1]) / 2, "ref" if is_ref else number_format.format(values[j, i]),
+                        ha="center", va="center", fontsize=7, color="k" if light else "white")
+    if (ETA_REF, T0_REF) in grid and not number_format:
         ax.plot(etas.index(ETA_REF), T0_REF, "*", ms=11, mfc="none", mec="orange", mew=1.2)
     ax.set_xticks(x, [f"{eta:.0e}".replace("e+", "e") for eta in etas])
     ax.set(xlabel="ice viscosity at the melting point η₀ (Pa s)", ylabel="initial mantle temperature (K)")
@@ -214,18 +220,18 @@ if grid:
     for (eta, T0), run in grid.items():
         i = etas.index(eta)
         # history of the shell: filled circle = convects from early on (< 1 Gyr); half-filled = only later
-        # (close to critical today); cross = only conducts
+        # (close to critical today); cross = only conducts. Black with a thin white rim, so they read on any colour
+        rim = [patheffects.withStroke(linewidth=2.2, foreground="white")]
         if not convects_today(run):
-            ax2.plot(i, T0, "x", ms=4, color="k", mew=1)
+            ax2.plot(i, T0, "x", ms=4, color="k", mew=1, path_effects=rim)
         elif convection_onset(run) < 1.0:
-            ax2.plot(i, T0, "o", ms=4, mfc="k", mec="k")
+            ax2.plot(i, T0, "o", ms=4, mfc="k", mec="k", path_effects=rim)
         else:
-            ax2.plot(i, T0, "o", ms=4, fillstyle="bottom", mfc="k", mfcalt="white", mec="k")
+            ax2.plot(i, T0, "o", ms=4, fillstyle="bottom", mfc="k", mfcalt="white", mec="k", path_effects=rim)
     if GRID == "grid":
         ax2.set_title("no tides", loc="right")
     fig.legend(handles=[
         Line2D([], [], color="k", lw=2, label="fits Ganymede (radius within 2σ,\nshell base in ice Ih)"),
-        Patch(facecolor="0.85", label="does not fit (pale cells)"),
         Line2D([], [], ls="", marker="*", ms=9, mfc="none", mec="orange", label="reference"),
         Line2D([], [], ls="", marker="o", ms=4, mfc="k", mec="k", label="shell convects since < 1 Gyr"),
         Line2D([], [], ls="", marker="o", ms=4, fillstyle="bottom", mfc="k", mfcalt="white", mec="k",
@@ -245,26 +251,21 @@ if grid and "k2_real" in next(iter(grid.values())):
                        for T0 in T0s])
     im_sig = np.array([[(-grid[(eta, T0)]["k2_imag"][-1] + ref_run["k2_imag"][-1]) / SIGMA_IM_K2 for eta in etas]
                        for T0 in T0s])   # -Im(k2): positive = more dissipation than the reference
-    # Colour steps, the same for both panels: white = within 3 sigma of the reference (JUICE cannot tell them apart,
-    # DETECT threshold as in p2b_figures_Theo.py), then 3-10, 10-30 and > 30 sigma; blue = lower, red = higher
-    steps = [-30, -10, -3, 3, 10, 30]
-    cmap = ListedColormap(plt.cm.RdBu_r(np.linspace(0.05, 0.95, len(steps) + 1)))
-    norm = BoundaryNorm(steps, cmap.N, extend="both")
     fig, (ax3, ax4) = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained")
-    for ax, values in [(ax3, re_sig), (ax4, im_sig)]:
-        grid_panel(ax, values, cmap, norm, pale=False)
-    fig.colorbar(plt.cm.ScalarMappable(norm, cmap), ax=[ax3, ax4], pad=0.02, ticks=steps,
-                 label="run − reference (JUICE σ)")
+    for ax, values, name in [(ax3, re_sig, "Re($k_2$)"), (ax4, im_sig, "−Im($k_2$)")]:
+        limit = np.abs(values).max()
+        norm = Normalize(-limit, limit)   # white = the reference, blue = lower, red = higher
+        grid_panel(ax, values, "RdBu_r", norm, "{:+.0f}")
+        fig.colorbar(plt.cm.ScalarMappable(norm, "RdBu_r"), ax=ax, pad=0.02, label=f"{name} − reference (JUICE σ)")
     ax3.set_title("(a) Re($k_2$) today", loc="left")
     ax4.set_title("(b) −Im($k_2$) today", loc="left")
     ax4.set_ylabel("")
     ax4.tick_params(labelleft=False)
     for ax in (ax3, ax4):
-        ax.tick_params(axis="x", labelsize=6)
+        ax.tick_params(axis="x", labelsize=6.5)
     fig.legend(handles=[Line2D([], [], color="k", lw=2, label="inside: fits Ganymede (radius within 2σ, "
-                                                              "shell base in ice Ih)"),
-                        Line2D([], [], ls="", marker="*", ms=9, mfc="none", mec="orange", label="reference")],
-               loc="outside lower center", ncol=3, frameon=False, handlelength=1.5)
+                                                              "shell base in ice Ih)")],
+               loc="outside lower center", frameon=False, handlelength=1.5)
     plt.savefig("figures/p2bT_iii_grid_love.png", dpi=300)
 
 # Q4: does the ocean survive in every run?

@@ -59,8 +59,14 @@ Run each script from the repository folder, in this order:
 
 | Script | Figures | Report section |
 |---|---|---|
-| `p2b_evolution.py <run>`, for each run in `docs/p2b_notes.md` | `results/p2b_<run>.npz` (+ quick looks `figures/p2b_<run>_*.png`, not in the report) | 2b i–iii |
-| `p2b_figures.py` (after all 8 runs) | `p2b_i_reference.png`, `p2b_ii_sensitivity.png`, `p2b_iii_tidal_response.png`, `p2b_grid_check.png` | 2b i, ii, iii |
+| `p1a_figure.py` | `p1a_love_vs_eta.png` | 1a |
+| `p1b_model.py` | `p1b_validation_jaraorue.png` | Appendix A |
+| `p1b_sensitivity.py` | `p1b_sensitivity_tornado.png` | 1b ii |
+| `p1b_grid.py` | `p1b_constraints.png` | 1b iii |
+| `p2a_homogenous_compact.py` | `p2a_*.png` | 2a, Appendix A |
+| `run_p2b_Theo.py all` (runs `p2b_evolution_Theo.py`, then `p2b_figures_Theo.py`) | `p2bT_i_reference.png`, `p2bT_ii_sensitivity.png`, `p2bT_iii_memory.png`, `p2bT_iii_tidal_response.png`, `p2bT_iii_today.png` | 2b, Appendix B |
+| `run_p2b_Theo.py gridtides --max 2`, then `p2b_grid_Theo.py gridtides` | `p2bT_ii_one_at_a_time.png`, `p2bT_ii_grid_tides.png`, `p2bT_iii_grid_love.png` | 2b ii, iii, Appendix B |
+| `run_p2b_Theo.py grid --max 2`, then `p2b_grid_Theo.py` | `p2bT_ii_grid.png` | Appendix B |
 
 ## Working together
 
