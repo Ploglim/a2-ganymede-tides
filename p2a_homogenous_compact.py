@@ -284,7 +284,7 @@ ax1.legend(fontsize=8)
 ax2.set(ylabel="radius (km)", xlabel="|T_num − T_an| (K)", title=f"Error at t = {N_TAU} R²/κ")
 ax2.legend()
 plt.tight_layout()
-plt.savefig("figures/p2a_verification.png", dpi=200)
+plt.savefig("figures/p2a_verification_fv.png", dpi=200)
 
 t_map_ver = np.linspace(0, N_TAU * tau, 181)           # many times for a smooth map
 evolution = extract(results[80], t_map_ver)
