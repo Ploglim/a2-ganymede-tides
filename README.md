@@ -47,6 +47,6 @@ Run each script from the repository folder, in this order:
 | `p1b_grid.py` | `p1b_constraints.png` | 1b iii |
 | `p1b_report_numbers.py` | none, it prints the numbers | 1b |
 | `p2a_homogenous_compact.py` | `p2a_*.png` | 2a, Appendix A |
-| `run_p2b_Theo.py all` (runs `p2b_evolution_Theo.py`, then `p2b_figures_Theo.py`) | `p2bT_i_reference.png`, `p2bT_ii_sensitivity.png`, `p2bT_iii_memory.png`, `p2bT_iii_tidal_response.png`, `p2bT_iii_today.png` | 2b, Appendix B |
+| `run_p2b_Theo.py all` (runs `p2b_evolution_Theo.py`, then `p2b_figures_Theo.py`) | `p2bT_i_reference.png`, `p2bT_ii_sensitivity.png`, `p2bT_iii_memory.png`, `p2bT_iii_today.png` | 2b, Appendix B |
 | `run_p2b_Theo.py gridtides --max 2`, then `p2b_grid_Theo.py gridtides` | `p2bT_grid_combined.png`, `p2bT_ii_one_at_a_time.png` | 2b ii, iii, Appendix B |
-| `run_p2b_Theo.py grid --max 2`, then `p2b_grid_Theo.py` | `p2bT_ii_grid.png` | Appendix B |
+| `run_p2b_Theo.py grid --max 2`, then `p2b_grid_Theo.py` | none needed, it prints the ocean thickness without tides | 2b ii |
