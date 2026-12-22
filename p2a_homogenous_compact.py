@@ -19,6 +19,10 @@ from delftide.tidal import MatrixPropagatorIncompressible
 from delftide.utility import PlanetaryPlotter, SystemDiagnosticsExtractor
 from delftide.interior.materials.radioactive_species import RadioIsotope
 
+# figure style of the report: sizes are as printed (6.5 in wide), as in the 1b and 2b scripts
+plt.rcParams.update({"font.size": 8, "axes.titlesize": 8, "axes.titlelocation": "left",
+                     "legend.fontsize": 7, "lines.linewidth": 1.3})
+
 
 GYR = u.Gyr.to(u.s)
 os.makedirs("figures", exist_ok=True)
@@ -195,7 +199,7 @@ print(f"\nk = {k_ref:.2f} W/m/K, c_p = {cp_ref:.0f} J/kg/K, kappa = {kappa_ref:.
 print(f"R^2/kappa = {tau / GYR:.0f} Gyr = {tau / (4.5 * GYR):.0f} x 4.5 Gyr")
 
 
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(6.5, 2.8), layout="constrained")
 for grid, integ in results.items():
     # temperature profiles at the times of t_plot, shape (len(t_plot), 400)
     diag = extract(integ, t_plot)
@@ -216,18 +220,17 @@ for grid, integ in results.items():
 
     if grid == n_grid[0]:  
         for j, t in enumerate(t_plot):
-            ax1.plot(T_num[j],r_num[j] / 1e3,  color=plt.cm.viridis(j / (len(t_plot) - 1)),
-                     label=f"t = {t / tau:g} R²/κ")
-    ax2.plot(error,r_num[-1] / 1e3,  label=f"n_grid = {grid}")
+            ax1.plot(T_num[j],r_num[j] / 1e3,  color=plt.cm.viridis(j / len(t_plot)),
+                     label=rf"$t = {t / tau:g}\,R^2/\kappa$")
+    ax2.plot(error,r_num[-1] / 1e3,  label=f"{grid} grid points")
 
 ax1.plot(T_an, r_num[-1] / 1e3, "k--", label="analytical steady state")
 ax1.set(ylabel="radius (km)", xlabel="temperature (K)",
-        title=f"Approach to steady state (n_grid = {n_grid[0]})")
-ax1.legend(fontsize=8)
-ax2.set(ylabel="radius (km)", xlabel="|T_num − T_an| (K)", title=f"Error at t = {N_TAU} R²/κ")
-ax2.legend()
-plt.tight_layout()
-plt.savefig("figures/p2a_verification.png", dpi=200)
+        title=f"(a) temperature, {n_grid[0]} grid points")
+fig.legend(*ax1.get_legend_handles_labels(), loc="outside lower center", ncol=4, frameon=False)
+ax2.set(ylabel="radius (km)", xlabel="absolute error (K)", title=rf"(b) error at $t = {N_TAU}\,R^2/\kappa$")
+ax2.legend(frameon=False)
+plt.savefig("figures/p2a_verification.png", dpi=300)
 
 t_map_ver = np.linspace(0, N_TAU * tau, 181)           # many times for a smooth map
 evolution = extract(results[40], t_map_ver)
@@ -284,12 +287,12 @@ ax1.legend(fontsize=8)
 ax2.set(ylabel="radius (km)", xlabel="|T_num − T_an| (K)", title=f"Error at t = {N_TAU} R²/κ")
 ax2.legend()
 plt.tight_layout()
-plt.savefig("figures/p2a_verification_fv.png", dpi=200)
+plt.savefig("figures/p2a_verification_volume.png", dpi=200)
 
 t_map_ver = np.linspace(0, N_TAU * tau, 181)           # many times for a smooth map
 evolution = extract(results[80], t_map_ver)
 fig_map1, axes_map = PlanetaryPlotter.plot_temperature(evolution, time_scale="linear")
-plt.savefig("figures/p2a_verification_map1.png", dpi=200)
+plt.savefig("figures/p2a_verification_volume_map1.png", dpi=200)
 
 
 
@@ -305,7 +308,7 @@ evolution_T_REF = extract(integ_T_REF, t_map)
 integ_T_prof = integrate(build_system(mixture, n_grid=80), 4.5*GYR)
 evolution_T_prof = extract(integ_T_prof, t_map)
 # comparing for different grid to study the stability of the solution
-fig_grid, axes_grid = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
+fig_grid, axes_grid = plt.subplots(1, 2, figsize=(6.5, 2.7), sharey=True, layout="constrained")
 radii = [0, 0.1]                                         # fractions of R
 styles = ["-", "--"]                                     # solid = centre, dashed = 0.1 R
 for c, grid in enumerate([40, 80, 120, 130]):
@@ -316,15 +319,13 @@ for c, grid in enumerate([40, 80, 120, 130]):
     T2, r2 = evolution_grid2.interior.temperature, evolution_grid2.interior.radius
     idx2 = [np.abs(r2[0] / R - x).argmin() for x in radii]
     for i, x, ls in zip(idx1, radii, styles):
-        axes_grid[0].plot(t_map / GYR, T1[:, i], color=f"C{c}", ls=ls, label=f"n_grid = {grid}, r = {x:g} R")
-        axes_grid[1].plot(t_map / GYR, T2[:, i], color=f"C{c}", ls=ls, label=f"n_grid = {grid}, r = {x:g} R")
+        axes_grid[0].plot(t_map / GYR, T1[:, i], color=f"C{c}", ls=ls, label=f"{grid} points, " + ("centre" if x == 0 else f"{x:g}$R$"))
+        axes_grid[1].plot(t_map / GYR, T2[:, i], color=f"C{c}", ls=ls, label=f"{grid} points, " + ("centre" if x == 0 else f"{x:g}$R$"))
     print(f"n_grid = {grid}: T(4.5 Gyr) = {T1[-1, idx1[0]]:.0f} K at the centre, {T1[-1, idx1[1]]:.0f} K at 0.1 R")
-axes_grid[0].set(xlabel="time (Gyr)", ylabel="T (K)", title="Finite volume scheme")
-axes_grid[1].set(xlabel="time (Gyr)", title="Finite difference scheme (order 7)")
-fig_grid.suptitle("Grid convergence, Bennacer initial profile")
-axes_grid[0].legend(fontsize=7, ncol=2)
-plt.tight_layout()
-plt.savefig("figures/p2a_grid_convergence.png", dpi=200)
+axes_grid[0].set(xlabel="time (Gyr)", ylabel="temperature (K)", title="(a) finite volume")
+axes_grid[1].set(xlabel="time (Gyr)", title="(b) finite difference (order 7)")
+fig_grid.legend(*axes_grid[0].get_legend_handles_labels(), loc="outside lower center", ncol=4, frameon=False)
+plt.savefig("figures/p2a_grid_convergence.png", dpi=300)
 
 # with T_ini from Bennacer et al. (2025) profile and with tidal heating coupling to Jupiter
 integ_tidal = integrate(build_system(mixture, n_grid=80, tidal_coupling=True), 4.5*GYR,
@@ -334,7 +335,7 @@ evolution_tidal = extract(integ_tidal, t_map)
 t = t_map / GYR                                    # time axis in Gyr for the plots
 
 # ---- Comparison of the three runs ----
-runs = {"uniform T_REF": (evolution_T_REF, integ_T_REF),
+runs = {"uniform start": (evolution_T_REF, integ_T_REF),
         "Bennacer": (evolution_T_prof, integ_T_prof),
         "Bennacer + tides": (evolution_tidal, integ_tidal)}
 
@@ -344,23 +345,21 @@ fig_maps, axes_maps = PlanetaryPlotter.plot_temperature([ev for ev, _ in runs.va
 plt.savefig("figures/p2a_evolution_maps.png", dpi=200)
 
 # T in time at three radii, and the final profile
-fig_cmp, (ax6, ax7) = plt.subplots(1, 2, figsize=(12, 4.5))
+fig_cmp, (ax6, ax7) = plt.subplots(1, 2, figsize=(6.5, 2.9), layout="constrained")
 radii = [0, 0.5, 0.9]
 styles = ["-", "--", ":"]
 for c, (name, (ev, integ)) in enumerate(runs.items()):
     T, r = ev.interior.temperature, ev.interior.radius[0]
     for x, ls in zip(radii, styles):
-        ax6.plot(t, T[:, np.abs(r / R - x).argmin()], color=f"C{c}", ls=ls, label=f"{name}, r = {x:g} R")
+        ax6.plot(t, T[:, np.abs(r / R - x).argmin()], color=f"C{c}", ls=ls, label=f"{name}, " + ("centre" if x == 0 else f"{x:g}$R$"))
     ax7.plot(T[-1], r / 1e3, color=f"C{c}", label=name)
     summary(name, ev, integ)
 ax6.axhline(273.15, color="0.5", lw=0.8)
-ax6.set(xlabel="time (Gyr)", ylabel="T (K)", title="Temperature at fixed radius")
-ax6.legend(fontsize=7, ncol=3)
+ax6.set(xlabel="time (Gyr)", ylabel="temperature (K)", title="(a) at fixed radius")
+fig_cmp.legend(*ax6.get_legend_handles_labels(), loc="outside lower center", ncol=3, frameon=False)
 ax7.axvline(273.15, color="0.5", lw=0.8)
-ax7.set(xlabel="T (K)", ylabel="radius (km)", title="t = 4.5 Gyr")
-ax7.legend(fontsize=8)
-plt.tight_layout()
-plt.savefig("figures/p2a_comparison.png", dpi=200)
+ax7.set(xlabel="temperature (K)", ylabel="radius (km)", title="(b) at 4.5 Gyr")   # same colours as (a)
+plt.savefig("figures/p2a_comparison.png", dpi=300)
 
 # ---- Tidal heating: how large and what it does ----
 P_tid = evolution_tidal.tidal.total_heating
@@ -380,31 +379,35 @@ T, eta, r = evolution_tidal.interior.temperature, evolution_tidal.interior.visco
 radii = [0.1, 0.5, 0.9]                                    # fractions of R
 idx = [np.abs(r[0] / R - x).argmin() for x in radii]       # closest grid column to each
 
-fig_fb, axes = plt.subplots(3, 1, figsize=(8, 10), sharex=True)
+fig_fb, axes = plt.subplots(1, 3, figsize=(6.5, 2.6), layout="constrained")
 for i, x in zip(idx, radii):
 #    axes[0].plot(t, T[:, i], label=f"r = {x:g} R")
-    axes[0].semilogy(t, eta[:, i], label=f"r = {x:g} R")
+    axes[0].semilogy(t, eta[:, i], label=f"$r = {x:g}R$")
 #axes[0].axhline(273.15, color="0.5", ls=":", label="ice melting")
 #axes[0].set(ylabel="T (K)")
-axes[0].axhline(mu_mix / n, color="0.5", ls=":", label="η = μ/ω")      # Maxwell time = tidal period
-axes[0].set(ylabel="viscosity (Pa s)")
+axes[0].axhline(mu_mix / n, color="0.5", ls=":", label=r"$\eta = \mu/\omega$")      # Maxwell time = tidal period
+axes[0].set(ylabel="viscosity (Pa s)", title="(a) viscosity")
 axes[1].semilogy(t, evolution_tidal.tidal.total_heating, "C1", label="tidal")
 axes[1].semilogy(t, evolution_tidal.interior.total_radiogenic_heating, "k", label="radiogenic")
 axes[1].semilogy(t, evolution_tidal.tidal.total_heating + evolution_tidal.interior.total_radiogenic_heating, "C2--", label="total")
-axes[1].set(ylabel="heating (W)")
-axes[2].semilogy(t, -evolution_tidal.tidal.k2_imag, "C3", label="−Im(k2)")
+axes[1].set(ylabel="heating (W)", title="(b) heating")
+axes[2].semilogy(t, -evolution_tidal.tidal.k2_imag, "C3", label="−Im($k_2$)")
 ax_re = axes[2].twinx()                                    # second y-axis for Re(k2)
-ax_re.plot(t, evolution_tidal.tidal.k2_real, "C0--", label="Re(k2)")
-ax_re.set_ylabel("Re(k2)", color="C0")
-axes[2].set(ylabel="−Im(k2)", xlabel="time (Gyr)")
+ax_re.plot(t, evolution_tidal.tidal.k2_real, "C0--", label="Re($k_2$)")
+ax_re.set_ylabel("Re($k_2$)", color="C0")
+axes[2].set_ylabel("−Im($k_2$)", color="C3")
+axes[2].set_yticks([0.02, 0.05, 0.1, 0.2, 0.4], ["0.02", "0.05", "0.1", "0.2", "0.4"])
+axes[2].minorticks_off()
+axes[2].set_title("(c) tidal response")
+for ax in axes:
+    ax.set_xlabel("time (Gyr)")
 for ax in axes[:2]:
-    ax.legend(fontsize=8)
-plt.tight_layout()
-plt.savefig("figures/p2a_tidal_feedback.png", dpi=200)
+    ax.legend(frameon=False)
+plt.savefig("figures/p2a_tidal_feedback.png", dpi=300)
 
 
 # Varying k to vary R^2/kappa and thus the conduction time tau, to see how the evolution changes with different conduction times.
-fig_K_varying, (ax4, ax5) = plt.subplots(1, 2, figsize=(7, 4))
+fig_K_varying, (ax4, ax5) = plt.subplots(1, 2, figsize=(4.2, 2.6), layout="constrained")   # printed next to a table
 for k_rock in [0.5, 1.2, 2, 2.4, 5.0]:                       # [W/m/K]; 2.4 = Bagheri et al. (2022)
     rock_k = copy.deepcopy(rock)
     rock_k["thermal_conductivity"] = MaterialProperty.from_constant_value(k_rock)
@@ -414,8 +417,8 @@ for k_rock in [0.5, 1.2, 2, 2.4, 5.0]:                       # [W/m/K]; 2.4 = Ba
     T = evolution_k.interior.temperature
     r = evolution_k.interior.radius
     i09 = np.abs(r[0] / R - 0.9).argmin()                # column closest to 0.9 R
-    ax4.plot(t, T[:, i09], label=f"k = {k_rock}")
-    ax5.plot(T[-1], r[-1]/1e3, label=f"k = {k_rock}")
+    ax4.plot(t, T[:, i09], label=rf"$k_{{rock}} = {k_rock:g}$")
+    ax5.plot(T[-1], r[-1]/1e3, label=rf"$k_{{rock}} = {k_rock:g}$")
     k = mix["thermal_conductivity"].function(T_REF)    # [W/m/K]
     Cp = mix["specific_heat"].function(T_REF)
     kappa = k / (rho_mean * Cp)
@@ -427,11 +430,10 @@ for k_rock in [0.5, 1.2, 2, 2.4, 5.0]:                       # [W/m/K]; 2.4 = Ba
           f"heat out / produced = {q * 4 * np.pi * R**2 / evolution_k.interior.total_radiogenic_heating[-1]:.2f}")
 
 ax4.axhline(273.15, color="0.5", ls=":", label="ice melting")
-ax4.set(xlabel="time (Gyr)", ylabel="T at 0.9 R (K)", title="Varying k_rock to vary tau")
+ax4.set(xlabel="time (Gyr)", ylabel="temperature (K)", title="(a) at 0.9$R$")
 ax5.axvline(273.15, color="0.5", ls=":")
-ax5.set(xlabel="temperature (K)", ylabel="radius (km)", title="t = 4.5 Gyr")
-ax4.legend()
-plt.tight_layout()
-plt.savefig("figures/p2a_kappa_sensitivity.png", dpi=200)
+ax5.set(xlabel="temperature (K)", ylabel="radius (km)", title="(b) at 4.5 Gyr")
+fig_K_varying.legend(*ax4.get_legend_handles_labels(), loc="outside lower center", ncol=3, frameon=False)
+plt.savefig("figures/p2a_kappa_sensitivity.png", dpi=300)
 
 plt.show()
